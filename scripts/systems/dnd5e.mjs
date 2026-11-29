@@ -3,12 +3,15 @@ import { MOD_ID } from "../constants.mjs";
 import { settingText, t } from "../i18n.mjs";
 import { getWorldBool } from "../settings.mjs";
 import { isNameBlacklisted } from "../blacklist.mjs";
-import { describeChange, formatLine, getActorLink, getItemLink, readNumber, readRaw, toneOf, willUpdatePath } from "../utils.mjs";
+import {
+  describeChange, escapeHTML, formatLine, getActorLink, getItemLink, readNumber, readRaw, toneOf, willUpdatePath
+} from "../utils.mjs";
 
 const INSPIRATION_PATH = "system.attributes.inspiration";
 const DEATH_SUCCESS_PATH = "system.attributes.death.success";
 const DEATH_FAILURE_PATH = "system.attributes.death.failure";
 const XP_PATH = "system.details.xp.value";
+const EXHAUSTION_PATH = "system.attributes.exhaustion";
 const SPELL_SLOT_KEYS = [1, 2, 3, 4, 5, 6, 7, 8, 9, "pact"];
 
 function spellSlotPath(key) {
@@ -18,6 +21,19 @@ function spellSlotPath(key) {
 /** Whether a spell counts as prepared (dnd5e 5.x+: 0 = unprepared, 1 = prepared, 2 = always prepared). */
 function isSpellPrepared(item) {
   return Number(readRaw(item, "system.prepared") ?? 0) >= 1;
+}
+
+/**
+ * Remaining limited uses of an activity, or null when it has none.
+ * @param {Item} item
+ * @param {string} id  Activity ID
+ * @returns {{value: number, max: number, name: string}|null}
+ */
+function readActivityUses(item, id) {
+  const activity = item.system?.activities?.get?.(id);
+  const max = Number(activity?.uses?.max);
+  if (!(max > 0)) return null;
+  return { value: max - (Number(activity.uses.spent) || 0), max, name: activity.name ?? "" };
 }
 
 /** "One" or "Many", to pick the singular or plural form of a translation. */
@@ -56,6 +72,61 @@ export default class Dnd5eAdapter extends BaseSystemAdapter {
       ...settingText("trackDnd5eXP"),
       scope: "world", config: true, type: Boolean, default: true
     });
+
+    game.settings.register(MOD_ID, "trackDnd5eExhaustion", {
+      ...settingText("trackDnd5eExhaustion"),
+      scope: "world", config: true, type: Boolean, default: true
+    });
+
+    game.settings.register(MOD_ID, "trackDnd5eLevels", {
+      ...settingText("trackDnd5eLevels"),
+      scope: "world", config: true, type: Boolean, default: true
+    });
+
+    game.settings.register(MOD_ID, "dnd5eRestSummary", {
+      ...settingText("dnd5eRestSummary"),
+      scope: "world", config: true, type: Boolean, default: true
+    });
+
+    game.settings.register(MOD_ID, "trackDnd5eBloodied", {
+      ...settingText("trackDnd5eBloodied"),
+      scope: "world", config: true, type: Boolean, default: false
+    });
+  }
+
+  // dnd5e applies and removes Bloodied itself whenever HP cross the threshold; recognized by its status id
+  isTrackedEffect(effect) {
+    if (effect.statuses?.has?.("bloodied")) return getWorldBool("trackDnd5eBloodied");
+    return true;
+  }
+
+  // Rest updates carry `isRest`; the rest type comes from dnd5e.preRestCompleted (see registerRestTracking)
+  getRest(doc, options) {
+    if (!options?.isRest || !getWorldBool("dnd5eRestSummary")) return null;
+    const actor = doc instanceof Item ? doc.parent : doc;
+    return this.#restTypes.get(actor?.uuid) ?? "rest";
+  }
+
+  /** Rest type ("short", "long", …) of each actor whose rest updates are underway, keyed by actor UUID. */
+  #restTypes = new Map();
+
+  registerHooks() {
+    Hooks.on("dnd5e.preRestCompleted", (actor, result, config) => {
+      this.#restTypes.set(actor.uuid, config?.type ?? "rest");
+    });
+    Hooks.on("dnd5e.restCompleted", actor => this.#restTypes.delete(actor.uuid));
+  }
+
+  getRestLabel(type) {
+    if (type === "short") return t("Line.ShortRest");
+    if (type === "long") return t("Line.LongRest");
+    // Rest types added by other modules or later system versions
+    const label = CONFIG.DND5E?.restTypes?.[type]?.label;
+    return label ? game.i18n.localize(label) : super.getRestLabel(type);
+  }
+
+  getRestIcon(type) {
+    return type === "short" ? "mug-hot" : "campground";
   }
 
   getHealthPaths(actor) {
@@ -112,6 +183,11 @@ export default class Dnd5eAdapter extends BaseSystemAdapter {
       stash.xp = readNumber(actor, XP_PATH);
     }
 
+    if (getWorldBool("trackDnd5eExhaustion") && willUpdatePath(change, EXHAUSTION_PATH)
+      && foundry.utils.hasProperty(actor, EXHAUSTION_PATH)) {
+      stash.exhaustion = readNumber(actor, EXHAUSTION_PATH);
+    }
+
     return Object.keys(stash).length > 0 ? stash : null;
   }
 
@@ -160,6 +236,15 @@ export default class Dnd5eAdapter extends BaseSystemAdapter {
         emit(formatLine({ icon: "star", actor: link, text: t("Line.XP"), ...change }), toneOf(now - stash.xp), "xp");
       }
     }
+
+    if (stash.exhaustion !== undefined) {
+      const now = readNumber(actor, EXHAUSTION_PATH);
+      if (now !== stash.exhaustion) {
+        const line = formatLine({ icon: "face-tired", actor: link, text: t("Dnd5e.Exhaustion"), ...describeChange(stash.exhaustion, now) });
+        // More exhaustion is bad
+        emit(line, now > stash.exhaustion ? "loss" : "gain", "exhaustion");
+      }
+    }
   }
 
   stashItemChanges(item, change) {
@@ -172,6 +257,24 @@ export default class Dnd5eAdapter extends BaseSystemAdapter {
 
     if (getWorldBool("trackDnd5eHitDice") && item.type === "class" && willUpdatePath(change, "system.hd.spent")) {
       stash.hdSpent = readNumber(item, "system.hd.spent");
+    }
+
+    if (getWorldBool("trackDnd5eLevels") && item.type === "class" && !isNameBlacklisted(item.name)
+      && willUpdatePath(change, "system.levels")) {
+      stash.levels = readNumber(item, "system.levels");
+    }
+
+    // Limited uses of activities (system.activities.<id>.uses), next to the item's own uses
+    const activityChanges = foundry.utils.getProperty(change, "system.activities");
+    if (getWorldBool("trackItemChanges") && activityChanges && typeof activityChanges === "object"
+      && !isNameBlacklisted(item.name)) {
+      const uses = {};
+      for (const [id, activityChange] of Object.entries(activityChanges)) {
+        if (!foundry.utils.hasProperty(activityChange ?? {}, "uses.spent")) continue;
+        const remaining = readActivityUses(item, id);
+        if (remaining) uses[id] = remaining.value;
+      }
+      if (Object.keys(uses).length) stash.activityUses = uses;
     }
 
     return Object.keys(stash).length > 0 ? stash : null;
@@ -190,6 +293,23 @@ export default class Dnd5eAdapter extends BaseSystemAdapter {
         const change = max > 0 ? describeChange(before, after) : { delta: describeChange(0, after - before).delta };
         emit(formatLine({ icon: "heart-pulse", actor: getActorLink(item.parent), text, ...change }), toneOf(after - before, "spend"), "hitdice");
       }
+    }
+
+    if (stash.levels !== undefined) {
+      const now = readNumber(item, "system.levels");
+      if (now !== stash.levels) {
+        const text = t("Dnd5e.ClassLevel", { item: getItemLink(item) });
+        const line = formatLine({ icon: now > stash.levels ? "angles-up" : "angles-down", actor: getActorLink(item.parent), text, ...describeChange(stash.levels, now) });
+        emit(line, toneOf(now - stash.levels), "level");
+      }
+    }
+
+    for (const [id, old] of Object.entries(stash.activityUses ?? {})) {
+      const uses = readActivityUses(item, id);
+      if (!uses || uses.value === old) continue;
+      const text = t("Dnd5e.ActivityUses", { item: getItemLink(item), activity: escapeHTML(uses.name) });
+      const line = formatLine({ icon: "battery-half", actor: getActorLink(item.parent), text, ...describeChange(old, uses.value, { suffix: ` / ${uses.max}` }) });
+      emit(line, toneOf(uses.value - old, "spend"), "item-uses");
     }
 
     if (stash.prepared !== undefined && !isNameBlacklisted(item.name)) {

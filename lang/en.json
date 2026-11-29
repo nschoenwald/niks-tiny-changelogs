@@ -113,6 +113,22 @@
         "Name": "Track Experience Points",
         "Hint": "If enabled, logs when a character gains or loses Experience Points."
       },
+      "trackDnd5eExhaustion": {
+        "Name": "Track Exhaustion",
+        "Hint": "If enabled, logs when an actor's exhaustion level rises or falls."
+      },
+      "trackDnd5eLevels": {
+        "Name": "Track Class Levels",
+        "Hint": "If enabled, logs when a character gains or loses a level in a class."
+      },
+      "dnd5eRestSummary": {
+        "Name": "Summarize Rests",
+        "Hint": "If enabled, everything a short or long rest restores (HP, Hit Dice, spell slots, uses…) is posted as one message per actor instead of one message per change. Hover over it to see the details."
+      },
+      "trackDnd5eBloodied": {
+        "Name": "Track Bloodied",
+        "Hint": "If enabled (and Track Active Effects is on), logs when the system applies or removes the Bloodied condition. Off by default, since it changes with nearly every hit and can reveal an enemy's condition to players."
+      },
       "trackMorkBorgAbilities": {
         "Name": "Track Abilities",
         "Hint": "If enabled, logs when a character increases or decreases Abilities scores."
@@ -150,7 +166,10 @@
       "EffectGained": "gained {items}",
       "EffectLost": "lost {items}",
       "EffectEnabled": "enabled {effect}",
-      "EffectDisabled": "disabled {effect}"
+      "EffectDisabled": "disabled {effect}",
+      "Rest": "Rest",
+      "ShortRest": "Short Rest",
+      "LongRest": "Long Rest"
     },
     "Coin": {
       "Platinum": "Platinum",
@@ -178,7 +197,10 @@
       "SlotPact": "Pact Magic",
       "Slots": "{slot} slots",
       "HitDice": "Hit Dice",
-      "HitDiceDie": "Hit Dice ({die})"
+      "HitDiceDie": "Hit Dice ({die})",
+      "Exhaustion": "Exhaustion",
+      "ClassLevel": "{item} level",
+      "ActivityUses": "{item}: {activity} uses"
     },
     "Chat": {
       "OnlyGMDelete": "Changelog messages can only be deleted by a GM.",
@@ -211,6 +233,13 @@
       "Browse": "Browse Files",
       "IconPlaceholder": "fa-solid fa-star or icon.svg",
       "Empty": "No custom tracked resources defined. Click the + icon to add one.",
+      "PathSample": "Paths are checked against {actor}. Select a token to check them against another actor.",
+      "PathNoActor": "There is no actor to check the paths against.",
+      "PathOk": "Found on {actor}: {value}",
+      "PathDerived": "{actor} has this value, but the system calculates it instead of storing it. Calculated values never change through an update, so this tracker would never post. Track the stored value it is calculated from instead.",
+      "PathMissingSystem": "Not found on {actor}. Did you mean {path}?",
+      "PathMissing": "Not found on {actor}. Check the spelling, or whether this kind of actor has the value.",
+      "PathNotNumber": "Found on {actor}, but it isn't a number ({value}). Only numbers are tracked.",
       "Export": "Export Trackers",
       "ExportHint": "Export custom trackers to a JSON file",
       "Import": "Import Trackers",

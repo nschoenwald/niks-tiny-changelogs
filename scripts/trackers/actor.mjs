@@ -112,7 +112,7 @@ function reportCustomResources(actor, stash, emit) {
 
 function reportActorChanges(actor, stash) {
   const { hpPath, tempPath, tempMaxPath, damageSystem, tempMaxLabel = t("Line.TempMax") } = resolveHealthPaths(actor);
-  const emit = createEmitter(actor);
+  const emit = createEmitter(actor, null, { rest: stash.rest });
 
   // In damage systems (Demonlord) the value counts damage taken, so an increase is a loss
   const healed = delta => (damageSystem ? delta < 0 : delta > 0);
@@ -139,6 +139,7 @@ export function registerActorTracking() {
     if (!updateTouchesRoots(change, getWatchedRoots())) return;
     const stash = stashActorChanges(actor, change);
     if (!stash) return;
+    stash.rest = adapter.getRest(actor, options) ?? undefined;
     // Keyed by document ID: one operation can update several actors with shared options
     options[MOD_ID] ??= {};
     options[MOD_ID][actor.id] = stash;

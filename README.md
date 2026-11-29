@@ -39,7 +39,7 @@ Changes that happen together are combined: adding and removing several items, pr
 ### 🎒 Item & Inventory Tracking
 Keep an eye on what your players pick up or consume!
 - **Quantity Adjustments**: Logs when items are consumed, bought, or given away.
-- **Limited Uses**: Logs when an item with limited uses spends or regains uses (Shadowdark: class abilities; PF2e: consumables; Demonlord: talent uses and spell castings).
+- **Limited Uses**: Logs when an item with limited uses spends or regains uses (D&D 5e: also the uses of an item's activities; Shadowdark: class abilities; PF2e: consumables; Demonlord: talent uses and spell castings). When using up the last charge of one of several items (e.g. one of three wands that crumble to dust) lowers the quantity, only the quantity change is shown.
 - **Additions & Deletions**: Logs when an item is added to an actor or removed entirely.
 - **Renaming**: Logs when an item's name is changed.
 
@@ -56,6 +56,8 @@ Optionally logs when an item is equipped or unequipped on an actor (in Demonlord
 ### ✨ Active Effect Tracking *(disabled by default)*
 Optionally logs when Active Effects are added, removed, enabled, or disabled on an actor. Only effects that actually apply to the actor are reported, including effects transferred from its items; effects that live on an item for other purposes (e.g. a spell's effect meant for its targets, or enchantments) are ignored. Enable this via the **Track Active Effects** setting.
 
+In D&D 5e, the Bloodied condition the system applies and removes by itself is left out unless you enable **Track Bloodied**: it changes with nearly every hit and could tell players how hurt an enemy is.
+
 ### 🛠️ Custom Tracked Values
 Have a homebrew mechanic or playing a system that isn't fully supported out of the box? You can now define **Custom Tracked Values** via a dedicated submenu in the module settings.
 
@@ -70,6 +72,11 @@ Have a homebrew mechanic or playing a system that isn't fully supported out of t
    - **Icon**: A FontAwesome class name (e.g., `fa-solid fa-droplet`) OR use the file picker button to select an image/svg from your Foundry server!
    - **Color**: Select a custom background color for the chat message using the color picker.
 4. Click **Save Changes**.
+
+**Path check:** each path is checked against an actor while you type: a selected token's actor, otherwise your own character or a player character. The icon next to the path field shows the result; hover over it for details:
+- ✅ found, with the actor's current value;
+- ⚠️ not found on that actor (it may be a value only other kinds of actors have);
+- ❌ a mistake that keeps the tracker from ever posting: the value isn't a number, the path is missing `system.` in front, or the value is one the system calculates (e.g. armor class) rather than stores. Calculated values never change through an update, so track the stored value they are calculated from.
 
 You can also use the **Export Trackers** and **Import Trackers** buttons at the bottom of the window to export or import your custom tracker configurations directly without affecting other module settings.
 
@@ -90,6 +97,9 @@ The module includes deep integration with the DnD5e system (compatible with 5.2+
 - **Spell Slots**: Tracks the expenditure and regaining of spell slots across all spell levels (1–9) and Warlock Pact Magic.
 - **Hit Dice**: Logs when Hit Dice are expended or regained, displaying specific dice denominations (e.g. `d8`).
 - **Experience Points**: Logs when a character gains or loses XP.
+- **Class Levels**: Logs when a character gains or loses a level in a class (`Fighter level 4 → 5 +1`).
+- **Exhaustion**: Logs when an actor's exhaustion level rises or falls.
+- **Rest Summary**: Everything a short or long rest restores (HP, Hit Dice, spell slots, uses, …) is posted as one message per actor, e.g. "Long Rest", instead of a message per change. With Compact Messages, hover over it to see each change. A rest that changes only one thing posts that one line. Disable **Summarize Rests** for separate messages. (Nik's DnD5e Tweaks still sums up the Hit Dice rolled during a short rest in its own message.)
 
 ### 💀 Mörk Borg Specific Features
 The module includes integration with the Mörk Borg system:
@@ -146,7 +156,7 @@ If the module fails to detect your system's data structure automatically, disabl
 - **[Nik's Give & Take](https://github.com/nschoenwald/niks-give-and-take)**: Items and money handed over with Give & Take aren't logged here, since Give & Take posts its own message for each transfer.
 
 ### For Module Developers
-To keep a document change out of the changelog, pass `niksTinyChangelogs: { skip: true }` in the operation options, e.g. `item.update(changes, { niksTinyChangelogs: { skip: true } })` or `Item.createDocuments(data, { parent, niksTinyChangelogs: { skip: true } })`. This works for creating, updating and deleting items and for updating actors.
+To keep a document change out of the changelog, pass `niksTinyChangelogs: { skip: true }` in the operation options, e.g. `item.update(changes, { niksTinyChangelogs: { skip: true } })` or `Item.createDocuments(data, { parent, niksTinyChangelogs: { skip: true } })`. This works for creating, updating and deleting items and Active Effects and for updating actors.
 
 ---
 

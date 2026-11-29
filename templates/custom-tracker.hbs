@@ -25,7 +25,12 @@
         {{#each resources}}
         <tr class="tracker-row" data-index="{{@index}}">
           <td><input type="text" name="resources.{{@index}}.name" value="{{this.name}}" required /></td>
-          <td><input type="text" name="resources.{{@index}}.path" value="{{this.path}}" required /></td>
+          <td>
+            <div class="tracker-path-field">
+              <input type="text" class="tracker-path-input" name="resources.{{@index}}.path" value="{{this.path}}" required />
+              <i class="tracker-path-status" role="img" hidden></i>
+            </div>
+          </td>
           <td><input type="text" name="resources.{{@index}}.msgGain" value="{{this.msgGain}}" required /></td>
           <td><input type="text" name="resources.{{@index}}.msgLoss" value="{{this.msgLoss}}" required /></td>
           <td>
@@ -44,6 +49,7 @@
         {{/each}}
       </tbody>
     </table>
+    <p class="notes tracker-path-sample"></p>
   </div>
   <input type="file" class="tracker-import-file-input" accept=".json" hidden />
   <footer class="sheet-footer flexrow tracker-footer">

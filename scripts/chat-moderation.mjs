@@ -16,12 +16,25 @@ function describeDeletedMessage(message) {
   return t("Chat.KindMessage");
 }
 
+/**
+ * Disable the controls of a re-rendered message body. In the notice they would act on the notice message itself
+ * (e.g. dnd5e's damage and template buttons, which read the card they sit in). Links stay usable.
+ * @param {HTMLElement} body
+ */
+function makeInert(body) {
+  for (const el of body.querySelectorAll("[data-action]")) el.removeAttribute("data-action");
+  for (const el of body.querySelectorAll("button, input, select, textarea")) el.setAttribute("disabled", "");
+}
+
 /** Get the original message body HTML, preferring a full re-render (handles dynamic system cards). */
 async function getDeletedMessageBody(message) {
   try {
     const el = await message.renderHTML?.({ canDelete: false, canClose: false });
     const body = el?.querySelector?.(".message-content");
-    if (body?.innerHTML?.trim()) return body.innerHTML;
+    if (body?.innerHTML?.trim()) {
+      makeInert(body);
+      return body.innerHTML;
+    }
   } catch (err) {
     console.warn(`[${MOD_ID}] Could not re-render deleted message`, err);
   }
@@ -94,8 +107,9 @@ export function registerChatModeration() {
     });
   });
 
-  // Players author their own changelog messages, so they own them. Changelog entries can't be used to hide
-  // changes as long as players can't delete them or edit what they say.
+  // The active GM creates players' changelog messages, so players don't own them. Players do own the ones they
+  // create themselves (no GM online, or messages from before 14.16.0); these hooks keep them from deleting those or
+  // editing what they say.
   Hooks.on("preDeleteChatMessage", (message, options, userId) => {
     if (!isProtectedChangelog(message, userId)) return;
     ui.notifications.warn(t("Chat.OnlyGMDelete"));

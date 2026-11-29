@@ -3,7 +3,8 @@
 import { getWorldBool } from "../settings.mjs";
 import { isNameBlacklisted } from "../blacklist.mjs";
 import { buildRecipients, createEmitter } from "../messages.mjs";
-import { escapeHTML, formatLine, getActorLink } from "../utils.mjs";
+import { adapter } from "../systems/index.mjs";
+import { escapeHTML, formatLine, getActorLink, isSkipped } from "../utils.mjs";
 import { getTrackedActor } from "./tracked-actor.mjs";
 import { t } from "../i18n.mjs";
 
@@ -15,6 +16,7 @@ const EFFECT_DELETE_STASH = new WeakMap();
  * target their item and are ignored.
  */
 function resolveEffectActor(effect) {
+  if (!adapter.isTrackedEffect(effect)) return null;
   return getTrackedActor(effect.target);
 }
 
@@ -24,7 +26,7 @@ function getEffectName(effect) {
 
 export function registerEffectTracking() {
   Hooks.on("createActiveEffect", (effect, options, userId) => {
-    if (userId !== game.userId || !getWorldBool("trackActiveEffects")) return;
+    if (userId !== game.userId || isSkipped(options) || !getWorldBool("trackActiveEffects")) return;
     const name = getEffectName(effect);
     const actor = resolveEffectActor(effect);
     if (!actor || isNameBlacklisted(name)) return;
@@ -32,7 +34,7 @@ export function registerEffectTracking() {
   });
 
   Hooks.on("preDeleteActiveEffect", (effect, options, userId) => {
-    if (!getWorldBool("trackActiveEffects")) return;
+    if (isSkipped(options) || !getWorldBool("trackActiveEffects")) return;
     const name = getEffectName(effect);
     const actor = resolveEffectActor(effect);
     if (!actor || isNameBlacklisted(name)) return;
@@ -48,7 +50,7 @@ export function registerEffectTracking() {
   });
 
   Hooks.on("updateActiveEffect", (effect, change, options, userId) => {
-    if (userId !== game.userId || !getWorldBool("trackActiveEffects")) return;
+    if (userId !== game.userId || isSkipped(options) || !getWorldBool("trackActiveEffects")) return;
     if (!foundry.utils.hasProperty(change, "disabled")) return;
     const name = getEffectName(effect);
     const actor = resolveEffectActor(effect);

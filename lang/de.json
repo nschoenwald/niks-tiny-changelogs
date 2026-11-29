@@ -113,6 +113,22 @@
         "Name": "Erfahrungspunkte verfolgen",
         "Hint": "Wenn aktiviert, wird protokolliert, wenn ein Charakter Erfahrungspunkte erhält oder verliert."
       },
+      "trackDnd5eExhaustion": {
+        "Name": "Erschöpfung verfolgen",
+        "Hint": "Wenn aktiviert, wird protokolliert, wenn die Erschöpfungsstufe eines Akteurs steigt oder sinkt."
+      },
+      "trackDnd5eLevels": {
+        "Name": "Klassenstufen verfolgen",
+        "Hint": "Wenn aktiviert, wird protokolliert, wenn ein Charakter eine Stufe in einer Klasse erhält oder verliert."
+      },
+      "dnd5eRestSummary": {
+        "Name": "Rasten zusammenfassen",
+        "Hint": "Wenn aktiviert, wird alles, was eine kurze oder lange Rast wiederherstellt (TP, Trefferwürfel, Zauberplätze, Nutzungen …), als eine Nachricht pro Akteur gepostet statt als eine Nachricht pro Änderung. Fahre mit der Maus darüber, um die Einzelheiten zu sehen."
+      },
+      "trackDnd5eBloodied": {
+        "Name": "Angeschlagen verfolgen",
+        "Hint": "Wenn aktiviert (und „Aktive Effekte verfolgen“ an ist), wird protokolliert, wenn das System den Zustand „Angeschlagen“ setzt oder entfernt. Standardmäßig aus, da er sich mit fast jedem Treffer ändert und Spielern den Zustand eines Gegners verraten kann."
+      },
       "trackMorkBorgAbilities": {
         "Name": "Attribute verfolgen",
         "Hint": "Wenn aktiviert, wird protokolliert, wenn ein Charakter Attributswerte erhöht oder senkt."
@@ -150,7 +166,10 @@
       "EffectGained": "{items} erhalten",
       "EffectLost": "{items} verloren",
       "EffectEnabled": "{effect} aktiviert",
-      "EffectDisabled": "{effect} deaktiviert"
+      "EffectDisabled": "{effect} deaktiviert",
+      "Rest": "Rast",
+      "ShortRest": "Kurze Rast",
+      "LongRest": "Lange Rast"
     },
     "Coin": {
       "Platinum": "Platin",
@@ -178,7 +197,10 @@
       "SlotPact": "Paktmagie",
       "Slots": "Zauberplätze ({slot})",
       "HitDice": "Trefferwürfel",
-      "HitDiceDie": "Trefferwürfel ({die})"
+      "HitDiceDie": "Trefferwürfel ({die})",
+      "Exhaustion": "Erschöpfung",
+      "ClassLevel": "Stufe ({item})",
+      "ActivityUses": "Nutzungen von {item}: {activity}"
     },
     "Chat": {
       "OnlyGMDelete": "Änderungsnachrichten können nur von einer SL gelöscht werden.",
@@ -211,6 +233,13 @@
       "Browse": "Dateien durchsuchen",
       "IconPlaceholder": "fa-solid fa-star oder icon.svg",
       "Empty": "Keine eigenen verfolgten Ressourcen festgelegt. Klicke auf das +-Symbol, um eine hinzuzufügen.",
+      "PathSample": "Die Pfade werden an {actor} geprüft. Wähle ein Token aus, um sie an einem anderen Akteur zu prüfen.",
+      "PathNoActor": "Es gibt keinen Akteur, an dem die Pfade geprüft werden können.",
+      "PathOk": "Gefunden bei {actor}: {value}",
+      "PathDerived": "{actor} hat diesen Wert, aber das System berechnet ihn, statt ihn zu speichern. Berechnete Werte ändern sich nie durch ein Update, daher würde dieser Tracker nie etwas posten. Verfolge stattdessen den gespeicherten Wert, aus dem er berechnet wird.",
+      "PathMissingSystem": "Bei {actor} nicht gefunden. Meintest du {path}?",
+      "PathMissing": "Bei {actor} nicht gefunden. Prüfe die Schreibweise und ob diese Art Akteur den Wert hat.",
+      "PathNotNumber": "Bei {actor} gefunden, aber es ist keine Zahl ({value}). Nur Zahlen werden verfolgt.",
       "Export": "Tracker exportieren",
       "ExportHint": "Eigene Tracker in eine JSON-Datei exportieren",
       "Import": "Tracker importieren",

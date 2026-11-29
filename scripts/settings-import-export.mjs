@@ -182,9 +182,9 @@ export async function applyImportedData(data, filename = "file.json", options = 
 function refreshOpenConfigWindows() {
   // Close open settings windows so Foundry re-reads setting values on next open.
   // Snapshot the registry first, since closing an app mutates it.
+  const { SettingsConfig } = foundry.applications.settings;
   for (const app of [...foundry.applications.instances.values()]) {
-    const name = app?.constructor?.name;
-    if (name === "SettingsConfig" || name === "CategoryBrowser") {
+    if (app instanceof SettingsConfig) {
       app.close().catch(e => console.debug(`[${MOD_ID}] Failed to close SettingsConfig:`, e));
     }
   }

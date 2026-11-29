@@ -24,6 +24,11 @@ export default class BaseSystemAdapter {
    */
   registerSettings() {}
 
+  /**
+   * Register system hooks the adapter needs (e.g. to learn about rests). Called once during init.
+   */
+  registerHooks() {}
+
   // -------------------------------------------------------------------------
   // Actor Types
   // -------------------------------------------------------------------------
@@ -44,6 +49,16 @@ export default class BaseSystemAdapter {
    */
   isNpc(actor) {
     return actor?.type === "npc";
+  }
+
+  /**
+   * Whether changes of this Active Effect are tracked (with Track Active Effects on). Lets a system leave out
+   * effects it applies automatically.
+   * @param {ActiveEffect} effect
+   * @returns {boolean}
+   */
+  isTrackedEffect(effect) {
+    return true;
   }
 
   // -------------------------------------------------------------------------
@@ -159,6 +174,38 @@ export default class BaseSystemAdapter {
       usesValue: null,
       equipped: "system.equipped"
     };
+  }
+
+  // -------------------------------------------------------------------------
+  // Rests
+  // -------------------------------------------------------------------------
+
+  /**
+   * The rest an update belongs to, if any. Changes made by one rest are posted as one summary message per actor.
+   * @param {Actor|Item} doc   The updated actor, or an item on it
+   * @param {object} options   The update operation options
+   * @returns {string|null}    A rest type for getRestLabel and getRestIcon, or null for updates outside a rest
+   */
+  getRest(doc, options) {
+    return null;
+  }
+
+  /**
+   * The title of a rest summary.
+   * @param {string} type  From getRest
+   * @returns {string}
+   */
+  getRestLabel(type) {
+    return t("Line.Rest");
+  }
+
+  /**
+   * The Font Awesome icon of a rest summary.
+   * @param {string} type  From getRest
+   * @returns {string}
+   */
+  getRestIcon(type) {
+    return "campground";
   }
 
   // -------------------------------------------------------------------------

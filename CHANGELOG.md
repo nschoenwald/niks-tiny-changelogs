@@ -2,6 +2,23 @@
 
 All notable changes to this project will be documented in this file.
 
+## 14.22.0
+### Added
+- **Rest Summary (D&D 5e)**: Everything a short or long rest restores (HP, Hit Dice, spell slots, uses…) is now posted as one "Short Rest" or "Long Rest" message per actor instead of a message per change. Hover over it to see each change. Can be turned off with **Summarize Rests**.
+- **Class Levels and Exhaustion (D&D 5e)**: Level changes in a class (`Fighter level 4 → 5`) and exhaustion levels are now logged. Both can be turned off in the settings.
+- **Activity Uses (D&D 5e)**: Uses of an item's activities are now logged like the item's own uses.
+- **Path Check for Custom Tracked Values**: The configuration window checks each path against an actor while you type and warns about typos, a missing `system.`, values that aren't numbers, and calculated values (like armor class) that would never post.
+
+### Changed
+- **Bloodied (D&D 5e)**: With Track Active Effects on, the Bloodied condition the system applies by itself is no longer logged by default. It changed with nearly every hit and could reveal how hurt an enemy is. Turn on **Track Bloodied** to log it again.
+
+### Fixed
+- **Foundry V13**: The GM's chat no longer jumps to the bottom for every player's change while the GM has scrolled up.
+- **Lost messages**: If the GM disconnects just as a player's change is logged, the player's game now posts the message itself instead of dropping it.
+- **Charges**: Using up the last charge of one of several items no longer shows a green "uses regained" line next to the lower quantity.
+- **Deleted messages**: Buttons in the copy of a deleted chat card (e.g. Roll Damage) are disabled, so they can't be clicked by mistake.
+- **Nik's Give & Take and other modules**: Active Effect changes can now be kept out of the changelog by other modules too, like item and actor changes.
+
 ## 14.21.0
 ### Added
 - **French translation**: The module is now available in French, reviewed by Kameleau. Thank you!

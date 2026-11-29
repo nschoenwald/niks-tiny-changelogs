@@ -198,6 +198,36 @@ li.chat-message.tiny-monitor-msg .tm-rows {
   line-height: 1.4;
 }
 
+/* Rest summaries: each row is a full changelog line in its own tone. The actor is named in the summary line, so the
+   rows hide theirs and what changed takes its place at the left. --tm-ink-tone is set again because the message's
+   value was already computed from the message's tone. */
+li.chat-message.tiny-monitor-msg .tm-rest-row {
+  --tm-ink-tone: color-mix(in oklab, var(--tm-tone) var(--tm-ink), currentColor);
+}
+
+li.chat-message.tiny-monitor-msg .tm-rest-row[data-tone="gain"] { --tm-tone: var(--tm-tone-gain); }
+li.chat-message.tiny-monitor-msg .tm-rest-row[data-tone="loss"] { --tm-tone: var(--tm-tone-loss); }
+li.chat-message.tiny-monitor-msg .tm-rest-row[data-tone="spend"] { --tm-tone: var(--tm-tone-spend); }
+li.chat-message.tiny-monitor-msg .tm-rest-row[data-tone="currency"] { --tm-tone: var(--tm-tone-currency); }
+li.chat-message.tiny-monitor-msg .tm-rest-row[data-tone="neutral"] { --tm-tone: var(--tm-tone-neutral); }
+
+li.chat-message.tiny-monitor-msg.tm-style-solid .tm-rest-row {
+  --tm-ink-tone: #ffffff;
+}
+
+li.chat-message.tiny-monitor-msg .tm-rest-row .tiny-monitor-line {
+  font-size: inherit;
+}
+
+li.chat-message.tiny-monitor-msg .tm-rest-row .tm-actor {
+  display: none;
+}
+
+li.chat-message.tiny-monitor-msg .tm-rest-row .tm-text {
+  margin-right: auto;
+  text-align: left;
+}
+
 li.chat-message.tiny-monitor-msg .tm-sign {
   display: inline-block;
   width: 1ch;
@@ -546,6 +576,37 @@ li.chat-message.tm-deleted .message-content {
 .niks-tiny-changelogs-config .tracker-icon-field {
   display: flex;
   gap: 4px;
+}
+
+/* Path check: a status icon after the path field. Colours lean towards the window's text colour, so they stay
+   readable in the light and dark app themes. */
+.niks-tiny-changelogs-config .tracker-path-field {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.niks-tiny-changelogs-config .tracker-path-status {
+  flex: 0 0 auto;
+  width: 1em;
+  text-align: center;
+  cursor: help;
+}
+
+.niks-tiny-changelogs-config .tracker-path-status[hidden] {
+  display: none;
+}
+
+.niks-tiny-changelogs-config .tracker-path-status[data-status="ok"] {
+  color: color-mix(in oklab, var(--tm-tone-gain) var(--tm-ink), currentColor);
+}
+
+.niks-tiny-changelogs-config .tracker-path-status[data-status="warn"] {
+  color: color-mix(in oklab, var(--tm-tone-currency) var(--tm-ink), currentColor);
+}
+
+.niks-tiny-changelogs-config .tracker-path-status[data-status="error"] {
+  color: color-mix(in oklab, var(--tm-tone-loss) var(--tm-ink), currentColor);
 }
 
 .niks-tiny-changelogs-config .custom-file-picker {

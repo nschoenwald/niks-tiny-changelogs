@@ -71,7 +71,7 @@ function reportQuantity(item, old, emit) {
 function reportItemChanges(item, stash) {
   const actor = item.parent;
   if (!actor) return;
-  const emit = createEmitter(actor);
+  const emit = createEmitter(actor, null, { rest: stash.rest });
 
   if (stash.system) adapter.reportItemChanges(item, stash.system, emit);
   if (isNameBlacklisted(item.name)) return;
@@ -85,7 +85,11 @@ function reportItemChanges(item, stash) {
   if (stash.uses !== undefined) {
     const max = readNumber(item, paths.usesMax);
     const now = readRemainingUses(item, paths);
-    if (now !== stash.uses && max > 0) {
+    // Spending the last use of one of several items (dnd5e's auto-destroy) lowers the quantity and refills the uses
+    // in one update. The quantity line reports it; refilled uses would read as regained.
+    const refilledByQuantity = stash.qty !== undefined && now === max && now > stash.uses
+      && (readNumber(item, paths.quantity) || 0) < stash.qty;
+    if (now !== stash.uses && max > 0 && !refilledByQuantity) {
       const line = formatLine({
         icon: "battery-half", actor: actorLink, text: t("Line.ItemUses", { item: itemLink }),
         ...describeChange(stash.uses, now, { suffix: ` / ${max}` })
@@ -133,6 +137,7 @@ export function registerItemTracking() {
     if (!updateTouchesRoots(change, ITEM_WATCHED_ROOTS)) return;
     const stash = stashItemChanges(item, change);
     if (!stash) return;
+    stash.rest = adapter.getRest(item, options) ?? undefined;
     // Stored on the operation options (keyed by item ID, since one operation can update many items)
     // rather than a module-level map, so a no-op update cannot leave a stale stash behind.
     options[MOD_ID] ??= {};

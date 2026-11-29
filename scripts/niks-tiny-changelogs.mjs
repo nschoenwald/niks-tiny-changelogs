@@ -12,7 +12,9 @@ import { registerEffectTracking } from "./trackers/effects.mjs";
 import { registerChatModeration } from "./chat-moderation.mjs";
 
 Hooks.once("init", () => {
-  registerSettings(initAdapter(game.system.id));
+  const adapter = initAdapter(game.system.id);
+  registerSettings(adapter);
+  adapter.registerHooks();
   registerMessages();
   registerActorTracking();
   registerItemTracking();

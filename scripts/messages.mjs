@@ -3,7 +3,7 @@
 import { MOD_ID, MESSAGE_FLUSH_MS } from "./constants.mjs";
 import { adapter } from "./systems/index.mjs";
 import { getSetting, getWorldBool } from "./settings.mjs";
-import { formatLine, getActorLink } from "./utils.mjs";
+import { escapeHTML, formatLine, getActorLink } from "./utils.mjs";
 import { t } from "./i18n.mjs";
 
 /**
@@ -120,8 +120,27 @@ function buildMessageData(line, tone, kind, whisper, { color = null, rows = "" }
   return msgData;
 }
 
+/**
+ * Turn the changes of one rest into one message: a summary line ("Long Rest") and the lines as rows, each keeping
+ * its icon, tone and numbers (the actor is only in the summary line, see the CSS). A single change stays a line.
+ */
+function buildRestMessage(group) {
+  const { entries } = group;
+  if (entries.length === 1) {
+    const [entry] = entries;
+    return buildMessageData(entry.line, entry.tone, entry.kind, group.whisper, { color: entry.color });
+  }
+  const rows = entries.map(e => {
+    const color = e.color ? ` style="--tm-tone: ${escapeHTML(e.color)}"` : "";
+    return `<div class="tm-row tm-rest-row" data-tone="${escapeHTML(e.tone)}"${color}><div class="tiny-monitor-line">${e.line}</div></div>`;
+  }).join("");
+  const line = formatLine({ icon: adapter.getRestIcon(group.rest), actor: group.actorLink, text: escapeHTML(adapter.getRestLabel(group.rest)) });
+  return buildMessageData(line, "neutral", "rest", group.whisper, { rows });
+}
+
 /** Turn the merged entries of one group, actor and audience into one message. */
 function buildGroupMessage(group) {
+  if (group.group === "rest") return buildRestMessage(group);
   const def = GROUPS[group.group];
   const added = group.entries.filter(e => e.sign === "+").map(e => e.html);
   const removed = group.entries.filter(e => e.sign !== "+").map(e => e.html);
@@ -157,7 +176,7 @@ function buildBatch(entries) {
     let group = groups.get(key);
     if (!group) {
       // The merged message takes the place of the group's first entry
-      group = { group: entry.group, actorLink: entry.actorLink, whisper: entry.whisper, entries: [] };
+      group = { group: entry.group, rest: entry.rest, actorLink: entry.actorLink, whisper: entry.whisper, entries: [] };
       groups.set(key, group);
       out.push(group);
     }
@@ -199,14 +218,22 @@ function passesLocalHooks(data) {
 /**
  * Create changelog messages. A player's messages are created by the active GM (through a user query), so players
  * don't own them: they can't edit or delete them, and whispers to GMs only never reach the player's client.
- * Without an active GM, or without the permission to query users, the player creates them as before.
+ * Without an active GM, without the permission to query users, or when the query fails (e.g. the GM disconnects
+ * meanwhile), the player creates them.
  * @param {object[]} batch
  */
 async function createMessages(batch) {
   const gm = game.users.activeGM;
   if (!game.user.isGM && gm?.active && game.user.hasPermission("QUERY_USER")) {
     const messages = batch.filter(passesLocalHooks);
-    if (messages.length) await gm.query(CREATE_QUERY, { messages });
+    if (!messages.length) return;
+    try {
+      await gm.query(CREATE_QUERY, { messages });
+      return;
+    } catch (err) {
+      console.warn(`[${MOD_ID}] The GM could not create changelog messages, creating them here:`, err);
+    }
+    await ChatMessage.createDocuments(messages);
     return;
   }
   await ChatMessage.createDocuments(batch);
@@ -263,17 +290,21 @@ async function onCreateQuery(queryData, { user }) {
  * merged with other entries of the same group (see GROUPS).
  * @param {Actor|{uuid: string, link: string}} target  The actor, or its UUID and link once it may be gone
  * @param {string[]} [whisper]  Recipients, when already determined (e.g. before the document was deleted)
+ * @param {object} [options]
+ * @param {string} [options.rest]  The rest the changes belong to (adapter.getRest): lines are merged into one
+ *                                 summary message per actor
  * @returns {Emit & {group: (group: string, sign: "+"|"-", html: string) => void}}
  */
-export function createEmitter(target, whisper = null) {
+export function createEmitter(target, whisper = null, { rest = null } = {}) {
   const recipients = () => (whisper ??= buildRecipients(target));
-  const emit = (line, tone, kind, { color = null } = {}) => queueEntry({ line, tone, kind, color, whisper: recipients() });
-  emit.group = (group, sign, html) => queueEntry({
-    group, sign, html,
+  const actor = () => ({
     actorUuid: target?.uuid ?? null,
-    actorLink: target instanceof Actor ? getActorLink(target) : (target?.link ?? ""),
-    whisper: recipients()
+    actorLink: target instanceof Actor ? getActorLink(target) : (target?.link ?? "")
   });
+  const emit = (line, tone, kind, { color = null } = {}) => queueEntry(rest
+    ? { group: "rest", rest, line, tone, kind, color, ...actor(), whisper: recipients() }
+    : { line, tone, kind, color, whisper: recipients() });
+  emit.group = (group, sign, html) => queueEntry({ group, sign, html, ...actor(), whisper: recipients() });
   return emit;
 }
 
@@ -430,11 +461,33 @@ function wrapMethod(path, wrapper) {
  * when someone scrolled up to click a damage button. For changelog messages, only scroll if already at the bottom.
  */
 function patchChatScroll() {
-  wrapMethod("foundry.applications.sidebar.tabs.ChatLog.prototype.postOne", function (wrapped, message, options = {}) {
-    if (options.scroll === undefined && message?.flags?.[MOD_ID] && !this.isAtBottom) {
-      options = { ...options, scroll: false };
+  const chatLog = "foundry.applications.sidebar.tabs.ChatLog";
+  if (game.release.generation >= 14) {
+    wrapMethod(`${chatLog}.prototype.postOne`, function (wrapped, message, options = {}) {
+      if (options.scroll === undefined && message?.flags?.[MOD_ID] && !this.isAtBottom) {
+        options = { ...options, scroll: false };
+      }
+      return wrapped(message, options);
+    });
+    return;
+  }
+
+  // V13: postOne has no scroll option. It scrolls right after rendering the message (synchronously after
+  // renderMessage resolves), so a changelog message that was just rendered skips the next scroll unless the log is
+  // already at the bottom. The flag is cleared in the next task, so it can't affect a later scroll.
+  let skipNextScroll = false;
+  wrapMethod(`${chatLog}.renderMessage`, async function (wrapped, message, ...args) {
+    const html = await wrapped(message, ...args);
+    if (message?.flags?.[MOD_ID]) {
+      skipNextScroll = true;
+      setTimeout(() => { skipNextScroll = false; }, 0);
     }
-    return wrapped(message, options);
+    return html;
+  });
+  wrapMethod(`${chatLog}.prototype.scrollBottom`, function (wrapped, ...args) {
+    const skip = skipNextScroll && !this.isAtBottom;
+    skipNextScroll = false;
+    return skip ? Promise.resolve() : wrapped(...args);
   });
 }
 
