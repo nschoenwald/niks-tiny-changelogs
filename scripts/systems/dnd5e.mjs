@@ -18,7 +18,7 @@ function spellSlotPath(key) {
   return key === "pact" ? "system.spells.pact.value" : `system.spells.spell${key}.value`;
 }
 
-/** Whether a spell counts as prepared (dnd5e 5.x+: 0 = unprepared, 1 = prepared, 2 = always prepared). */
+/** Whether a spell counts as prepared (0 = unprepared, 1 = prepared, 2 = always prepared). */
 function isSpellPrepared(item) {
   return Number(readRaw(item, "system.prepared") ?? 0) >= 1;
 }
@@ -283,15 +283,13 @@ export default class Dnd5eAdapter extends BaseSystemAdapter {
   reportItemChanges(item, stash, emit) {
     if (stash.hdSpent !== undefined) {
       // Shown as Hit Dice left, so expending them reads as a decrease
-      const max = readNumber(item, "system.hd.max") || readNumber(item, "system.levels");
+      const max = readNumber(item, "system.hd.max");
       const before = max - stash.hdSpent;
       const after = max - readNumber(item, "system.hd.spent");
       if (before !== after) {
         const die = readRaw(item, "system.hd.denomination");
         const text = die ? t("Dnd5e.HitDiceDie", { die }) : t("Dnd5e.HitDice");
-        // Without a known maximum, only the change is shown
-        const change = max > 0 ? describeChange(before, after) : { delta: describeChange(0, after - before).delta };
-        emit(formatLine({ icon: "heart-pulse", actor: getActorLink(item.parent), text, ...change }), toneOf(after - before, "spend"), "hitdice");
+        emit(formatLine({ icon: "heart-pulse", actor: getActorLink(item.parent), text, ...describeChange(before, after) }), toneOf(after - before, "spend"), "hitdice");
       }
     }
 

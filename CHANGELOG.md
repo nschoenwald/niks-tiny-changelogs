@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## 14.23.0
+### Changed
+- **Requires Foundry 14.371 or newer**: Foundry V13 and earlier V14 builds are no longer supported. Stay on 14.22.0 if your world can't update yet.
+- **Requires D&D 5e 6.1.2 or newer** for the D&D 5e features. PF2e, Shadowdark, Demonlord, Mörk Borg and other systems are not affected.
+
 ## 14.22.0
 ### Added
 - **Rest Summary (D&D 5e)**: Everything a short or long rest restores (HP, Hit Dice, spell slots, uses…) is now posted as one "Short Rest" or "Long Rest" message per actor instead of a message per change. Hover over it to see each change. Can be turned off with **Summarize Rests**.

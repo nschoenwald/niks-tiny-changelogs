@@ -405,12 +405,9 @@ function applyMonitorStyling(message, html) {
   if (li.querySelector(".tm-rows")) li.tabIndex = 0;
 
   // Actor links would only show their type ("Character Actor") as a tooltip, which dnd5e restyles into unreadable
-  // dark-on-dark text. Without data-tooltip (V14) / data-tooltip-text (V13) core shows none; the aria-label stays for
-  // screen readers. Item links keep theirs (dnd5e shows an item preview).
-  for (const link of li.querySelectorAll('a.content-link[data-type="Actor"]')) {
-    delete link.dataset.tooltip;
-    delete link.dataset.tooltipText;
-  }
+  // dark-on-dark text. Without data-tooltip core shows none; the aria-label stays for screen readers. Item links keep
+  // theirs (dnd5e shows an item preview).
+  for (const link of li.querySelectorAll('a.content-link[data-type="Actor"]')) delete link.dataset.tooltip;
 }
 
 /**
@@ -420,10 +417,8 @@ function applyMonitorStyling(message, html) {
 function restyleShownMessages() {
   const style = getMessageStyle();
   const compact = getWorldBool("compactMessages", true);
-  // V14 can show the chat in detached windows; V13 only has this document
-  const selector = "li.chat-message.tiny-monitor-msg";
-  const messages = foundry.applications.detached?.querySelectorAll?.(selector) ?? document.querySelectorAll(selector);
-  for (const li of messages) {
+  // The main window and detached chat windows
+  for (const li of foundry.applications.detached.querySelectorAll("li.chat-message.tiny-monitor-msg")) {
     li.classList.remove(...[...li.classList].filter(cls => cls.startsWith("tm-style-")));
     li.classList.add(`tm-style-${style}`);
     li.classList.toggle("tm-compact", compact);
@@ -461,33 +456,11 @@ function wrapMethod(path, wrapper) {
  * when someone scrolled up to click a damage button. For changelog messages, only scroll if already at the bottom.
  */
 function patchChatScroll() {
-  const chatLog = "foundry.applications.sidebar.tabs.ChatLog";
-  if (game.release.generation >= 14) {
-    wrapMethod(`${chatLog}.prototype.postOne`, function (wrapped, message, options = {}) {
-      if (options.scroll === undefined && message?.flags?.[MOD_ID] && !this.isAtBottom) {
-        options = { ...options, scroll: false };
-      }
-      return wrapped(message, options);
-    });
-    return;
-  }
-
-  // V13: postOne has no scroll option. It scrolls right after rendering the message (synchronously after
-  // renderMessage resolves), so a changelog message that was just rendered skips the next scroll unless the log is
-  // already at the bottom. The flag is cleared in the next task, so it can't affect a later scroll.
-  let skipNextScroll = false;
-  wrapMethod(`${chatLog}.renderMessage`, async function (wrapped, message, ...args) {
-    const html = await wrapped(message, ...args);
-    if (message?.flags?.[MOD_ID]) {
-      skipNextScroll = true;
-      setTimeout(() => { skipNextScroll = false; }, 0);
+  wrapMethod("foundry.applications.sidebar.tabs.ChatLog.prototype.postOne", function (wrapped, message, options = {}) {
+    if (options.scroll === undefined && message?.flags?.[MOD_ID] && !this.isAtBottom) {
+      options = { ...options, scroll: false };
     }
-    return html;
-  });
-  wrapMethod(`${chatLog}.prototype.scrollBottom`, function (wrapped, ...args) {
-    const skip = skipNextScroll && !this.isAtBottom;
-    skipNextScroll = false;
-    return skip ? Promise.resolve() : wrapped(...args);
+    return wrapped(message, options);
   });
 }
 

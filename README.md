@@ -1,6 +1,6 @@
 # Nik's Tiny Change Logs
 
-![Foundry v13/v14](https://img.shields.io/badge/Foundry-v13%2Fv14-orange)
+![Foundry v14.371+](https://img.shields.io/badge/Foundry-v14.371%2B-orange)
 
 **Nik's Tiny Change Logs** is a lightweight Foundry VTT module that monitors changes to your actors and tokens, posting clean, concise, one-line chat messages to keep everyone informed without cluttering the chat log. 
 
@@ -10,8 +10,8 @@ It keeps track of health changes, currency adjustments, item inventory updates, 
 
 ## Compatibility
 
-- **Foundry VTT**: V13 – V14
-- **System**: System-agnostic (Dedicated tracking for DnD5e, PF2e, Shadowdark, Mörk Borg, Demonlord)
+- **Foundry VTT**: V14 (14.371 or newer)
+- **System**: System-agnostic (Dedicated tracking for DnD5e 6.1.2+, PF2e, Shadowdark, Mörk Borg, Demonlord)
 - **Optional**: [libWrapper](https://github.com/ruipin/fvtt-lib-wrapper) is used when active
 - **Languages**: English, German and French, see [Languages](#languages).
 ---
@@ -90,10 +90,10 @@ Your gain and loss messages can use the following placeholders to make them dyna
 *Note: The module evaluates changes numerically. If you track a boolean property (true/false), it will be treated as `1` (true) or `0` (false). A change from false to true triggers a gain of +1.*
 
 ### 🐉 DnD5e Specific Features
-The module includes deep integration with the DnD5e system (compatible with 5.2+ and 6.0+):
+The module includes deep integration with the DnD5e system (6.1.2 or newer):
 - **Heroic Inspiration**: Logs when a player gains or spends Inspiration.
 - **Death Saves**: Separately tracks successes and failures during tense death saving throws.
-- **Spell Preparation**: Logs when a spell is prepared or unprepared from a character's spell list (supporting both legacy modes and modern 5.x/6.0 preparation states).
+- **Spell Preparation**: Logs when a spell is prepared or unprepared from a character's spell list.
 - **Spell Slots**: Tracks the expenditure and regaining of spell slots across all spell levels (1–9) and Warlock Pact Magic.
 - **Hit Dice**: Logs when Hit Dice are expended or regained, displaying specific dice denominations (e.g. `d8`).
 - **Experience Points**: Logs when a character gains or loses XP.
@@ -151,8 +151,8 @@ If the module fails to detect your system's data structure automatically, disabl
 - Currency Base Path (ex: `system.currency`)
 
 ## Compatibility
-- **Foundry VTT**: Verified for V13 and V14.
-- **Systems**: Fully supports `dnd5e` (5.2+ and 6.0+), `pf2e`, `shadowdark`, `demonlord`, and `morkborg` out of the box. Other systems are supported dynamically or via manual configuration.
+- **Foundry VTT**: V14, build 14.371 or newer.
+- **Systems**: Fully supports `dnd5e` (6.1.2 or newer), `pf2e`, `shadowdark`, `demonlord`, and `morkborg` out of the box. Other systems are supported dynamically or via manual configuration.
 - **[Nik's Give & Take](https://github.com/nschoenwald/niks-give-and-take)**: Items and money handed over with Give & Take aren't logged here, since Give & Take posts its own message for each transfer.
 
 ### For Module Developers

@@ -86,9 +86,9 @@ export function willUpdatePath(update, path) {
 
 /** Whether an update touches any of the given top-level keys. */
 export function updateTouchesRoots(update, roots) {
+  // Deprecated "-=" / "==" keys are already converted to operators when the update reaches the hooks
   for (const key of Object.keys(update ?? {})) {
-    // Tolerate legacy "-=" / "==" operator prefixes (V13)
-    if (roots.has(key.split(".")[0].replace(/^(-=|==)/, ""))) return true;
+    if (roots.has(key.split(".")[0])) return true;
   }
   return false;
 }

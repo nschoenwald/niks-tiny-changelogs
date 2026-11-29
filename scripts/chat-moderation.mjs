@@ -29,8 +29,8 @@ function makeInert(body) {
 /** Get the original message body HTML, preferring a full re-render (handles dynamic system cards). */
 async function getDeletedMessageBody(message) {
   try {
-    const el = await message.renderHTML?.({ canDelete: false, canClose: false });
-    const body = el?.querySelector?.(".message-content");
+    const el = await message.renderHTML({ canDelete: false, canClose: false });
+    const body = el.querySelector(".message-content");
     if (body?.innerHTML?.trim()) {
       makeInert(body);
       return body.innerHTML;
@@ -118,8 +118,8 @@ export function registerChatModeration() {
 
   Hooks.on("preUpdateChatMessage", (message, change, options, userId) => {
     if (!isProtectedChangelog(message, userId)) return;
-    // Flag keys may carry a deletion prefix, so match them loosely
-    const touchesFlags = Object.keys(change.flags ?? {}).some(k => k.includes(MOD_ID));
+    // Removing the module's flags arrives as {[MOD_ID]: ForcedDeletion}, so the key is present either way
+    const touchesFlags = Object.hasOwn(change.flags ?? {}, MOD_ID);
     if (!touchesFlags && !PROTECTED_MESSAGE_FIELDS.some(f => foundry.utils.hasProperty(change, f))) return;
     ui.notifications.warn(t("Chat.OnlyGMEdit"));
     return false;
