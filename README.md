@@ -1,6 +1,8 @@
 # Nik's Tiny Change Logs
 
 ![Foundry v14.371+](https://img.shields.io/badge/Foundry-v14.371%2B-orange)
+[![Latest Downloads](https://img.shields.io/github/downloads/nschoenwald/niks-tiny-changelogs/latest/module.zip?label=latest%20downloads)](https://github.com/nschoenwald/niks-tiny-changelogs/releases/latest)
+[![Total Downloads](https://img.shields.io/github/downloads/nschoenwald/niks-tiny-changelogs/module.zip?label=total%20downloads)](https://github.com/nschoenwald/niks-tiny-changelogs/releases)
 
 **Nik's Tiny Change Logs** is a lightweight Foundry VTT module that monitors changes to your actors and tokens, posting clean, concise, one-line chat messages to keep everyone informed without cluttering the chat log. 
 
