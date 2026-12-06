@@ -113,6 +113,22 @@
         "Name": "Suivre les points d'expérience",
         "Hint": "Si activé, journalise quand un personnage gagne ou perd des points d'expérience."
       },
+      "trackDnd5eExhaustion": {
+        "Name": "Suivre l'épuisement",
+        "Hint": "Si activé, consigne lorsque le niveau d'épuisement d'un acteur augmente ou diminue."
+      },
+      "trackDnd5eLevels": {
+        "Name": "Suivre les niveaux de classe",
+        "Hint": "Si activé, consigne lorsqu'un personnage gagne ou perd un niveau dans une classe."
+      },
+      "dnd5eRestSummary": {
+        "Name": "Résumer les repos",
+        "Hint": "Si activé, tout ce qu'un repos court ou long restaure (PV, dés de vie, emplacements de sorts, utilisations…) est publié en un seul message par acteur au lieu d'un message par changement. Survolez-le pour voir les détails."
+      },
+      "trackDnd5eBloodied": {
+        "Name": "Suivre l'état En péril",
+        "Hint": "Si activé (et que Suivre les effets actifs est activé), consigne lorsque le système applique ou retire l'état En péril. Désactivé par défaut, car il change à presque chaque coup et peut révéler l'état d'un ennemi aux joueurs."
+      },
       "trackMorkBorgAbilities": {
         "Name": "Suivre les caractéristiques",
         "Hint": "Si activé, journalise quand un personnage augmente ou diminue ses caractéristiques."
@@ -150,7 +166,10 @@
       "EffectGained": "a gagné {items}",
       "EffectLost": "a perdu {items}",
       "EffectEnabled": "a activé {effect}",
-      "EffectDisabled": "a désactivé {effect}"
+      "EffectDisabled": "a désactivé {effect}",
+      "Rest": "Repos",
+      "ShortRest": "Repos court",
+      "LongRest": "Repos long"
     },
     "Coin": {
       "Platinum": "Platine",
@@ -178,7 +197,10 @@
       "SlotPact": "Magie de pacte",
       "Slots": "Emplacements ({slot})",
       "HitDice": "Dés de vie",
-      "HitDiceDie": "Dés de vie ({die})"
+      "HitDiceDie": "Dés de vie ({die})",
+      "Exhaustion": "Épuisement",
+      "ClassLevel": "Niveau de {item}",
+      "ActivityUses": "{item} : utilisations de {activity}"
     },
     "Chat": {
       "OnlyGMDelete": "Seul un MJ peut supprimer les messages du journal.",
@@ -211,6 +233,13 @@
       "Browse": "Parcourir les fichiers",
       "IconPlaceholder": "fa-solid fa-star ou icon.svg",
       "Empty": "Aucune ressource suivie personnalisée. Cliquez sur l'icône + pour en ajouter une.",
+      "PathSample": "Les chemins sont vérifiés sur {actor}. Sélectionnez un token pour les vérifier sur un autre acteur.",
+      "PathNoActor": "Aucun acteur sur lequel vérifier les chemins.",
+      "PathOk": "Trouvé sur {actor} : {value}",
+      "PathDerived": "{actor} a cette valeur, mais le système la calcule au lieu de la stocker. Les valeurs calculées ne changent jamais par une mise à jour, ce suivi ne publierait donc jamais rien. Suivez plutôt la valeur stockée à partir de laquelle elle est calculée.",
+      "PathMissingSystem": "Introuvable sur {actor}. Vouliez-vous dire {path} ?",
+      "PathMissing": "Introuvable sur {actor}. Vérifiez l'orthographe, ou si ce type d'acteur possède cette valeur.",
+      "PathNotNumber": "Trouvé sur {actor}, mais ce n'est pas un nombre ({value}). Seuls les nombres sont suivis.",
       "Export": "Exporter les suivis",
       "ExportHint": "Exporter les suivis personnalisés dans un fichier JSON",
       "Import": "Importer des suivis",

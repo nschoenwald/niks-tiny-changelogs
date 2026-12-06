@@ -2,6 +2,10 @@
 
 All notable changes to this project will be documented in this file.
 
+## 14.23.1
+### Changed
+- **French translation**: 21 more strings reviewed by Kameleau: exhaustion, class levels, rest summaries, Bloodied and the custom tracker path checks. Thank you!
+
 ## 14.23.0
 ### Changed
 - **Requires Foundry 14.371 or newer**: Foundry V13 and earlier V14 builds are no longer supported. Stay on 14.22.0 if your world can't update yet.
