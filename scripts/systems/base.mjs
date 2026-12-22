@@ -1,4 +1,5 @@
-import { t } from "../i18n.mjs";
+import { MOD_ID } from "../constants.mjs";
+import { settingText } from "../i18n.mjs";
 
 // Coin keys with a translated label (lang/en.json "NTCL.Coin")
 const COIN_LABELS = {
@@ -10,9 +11,8 @@ const COIN_LABELS = {
  * System adapter: everything the trackers need to know about a game system's data.
  * The defaults fit systems with D&D-like data; each supported system overrides what differs.
  *
- * Tracking a system-specific value takes two steps. Before an update, `stash*Changes` returns the old values
- * the update will change. After the update (debounced, so quick successive updates are reported once),
- * `report*Changes` receives the merged old values (the oldest of each field wins) and posts a line per change.
+ * A system-specific value is tracked by adding a tracker (see trackers/values.mjs) to `getActorTrackers` or
+ * `getItemTrackers`.
  */
 export default class BaseSystemAdapter {
   // -------------------------------------------------------------------------
@@ -23,6 +23,15 @@ export default class BaseSystemAdapter {
    * Register system-specific settings in Foundry.
    */
   registerSettings() {}
+
+  /**
+   * Register an on/off setting named after its key.
+   * @param {string} key
+   * @param {boolean} initial
+   */
+  registerToggle(key, initial) {
+    game.settings.register(MOD_ID, key, { ...settingText(key), scope: "world", config: true, type: Boolean, default: initial });
+  }
 
   /**
    * Register system hooks the adapter needs (e.g. to learn about rests). Called once during init.
@@ -43,12 +52,14 @@ export default class BaseSystemAdapter {
   }
 
   /**
-   * Whether the actor counts as an NPC for the NPC Message Audience setting.
+   * Whether the actor counts as an NPC for the NPC Message Audience setting. Systems should count everything but
+   * player characters, so hazards or vehicles aren't revealed. For unknown systems, an actor without a player owner
+   * counts as one.
    * @param {Actor} actor
    * @returns {boolean}
    */
   isNpc(actor) {
-    return actor?.type === "npc";
+    return actor?.type === "npc" || !actor?.hasPlayerOwner;
   }
 
   /**
@@ -59,6 +70,16 @@ export default class BaseSystemAdapter {
    */
   isTrackedEffect(effect) {
     return true;
+  }
+
+  /**
+   * For Active Effects a system uses to store a value of the actor (e.g. dnd5e's exhaustion): the ID of the actor
+   * tracker and the value. Changes of such an effect are reported as changes of that value.
+   * @param {ActiveEffect} effect
+   * @returns {{id: string, value: number}|null}
+   */
+  getEffectValue(effect) {
+    return null;
   }
 
   // -------------------------------------------------------------------------
@@ -118,39 +139,19 @@ export default class BaseSystemAdapter {
   }
 
   /**
-   * Candidate data paths that can hold currency on actors or items.
-   * @param {string|null} manualBase
-   * @returns {string[]}
-   */
-  getCurrencyUpdatePaths(manualBase) {
-    const paths = ["system.currency", "system.currencies"];
-    return manualBase ? [manualBase, ...paths] : paths;
-  }
-
-  /**
-   * Cheap pre-check whether an update can change currency, before resolving full currency info.
-   * @param {object} update
-   * @param {string|null} manualBase
-   * @returns {boolean}
-   */
-  updateTouchesCurrency(update, manualBase) {
-    return this.getCurrencyUpdatePaths(manualBase).some(p => foundry.utils.hasProperty(update, p));
-  }
-
-  /**
    * Determine the display label for a given coin key.
    * @param {string} key
-   * @returns {string}
+   * @returns {import("../entries.mjs").Text}
    */
   getCoinLabel(key) {
-    return COIN_LABELS[key] ? t(`Coin.${COIN_LABELS[key]}`) : key.toUpperCase();
+    return COIN_LABELS[key] ? { k: `Coin.${COIN_LABELS[key]}` } : key.toUpperCase();
   }
 
   /**
    * For systems that keep coins as items: the coin label of an item whose quantity is an amount of money,
    * so its quantity changes are reported as currency. Null for any other item.
    * @param {Item} item
-   * @returns {string|null}
+   * @returns {import("../entries.mjs").Text|null}
    */
   getCoinItemLabel(item) {
     return null;
@@ -159,6 +160,33 @@ export default class BaseSystemAdapter {
   // -------------------------------------------------------------------------
   // Items
   // -------------------------------------------------------------------------
+
+  /**
+   * Whether changes of this item are tracked. Lets a system leave out items it manages itself.
+   * @param {Item} item
+   * @returns {boolean}
+   */
+  isTrackedItem(item) {
+    return true;
+  }
+
+  /**
+   * The setting that decides whether adding and removing this item is logged.
+   * @param {Item} item
+   * @returns {string}
+   */
+  getItemSetting(item) {
+    return "trackItemChanges";
+  }
+
+  /**
+   * The group (see GROUPS in entries.mjs) an added or removed item is reported in.
+   * @param {Item} item
+   * @returns {string}
+   */
+  getItemGroup(item) {
+    return "items";
+  }
 
   /**
    * Data paths of the generic item values (quantity, limited uses, equipped). A null path is not tracked.
@@ -193,10 +221,10 @@ export default class BaseSystemAdapter {
   /**
    * The title of a rest summary.
    * @param {string} type  From getRest
-   * @returns {string}
+   * @returns {import("../entries.mjs").Text}
    */
   getRestLabel(type) {
-    return t("Line.Rest");
+    return { k: "Line.Rest" };
   }
 
   /**
@@ -213,39 +241,21 @@ export default class BaseSystemAdapter {
   // -------------------------------------------------------------------------
 
   /**
-   * Old values of system-specific actor data that the update will change.
+   * Trackers of system-specific actor values, in the order they are reported.
    * @param {Actor} actor
-   * @param {object} change
-   * @returns {object|null}  Null when nothing tracked changes
+   * @returns {import("../trackers/values.mjs").Tracker[]}
    */
-  stashActorChanges(actor, change) {
-    return null;
+  getActorTrackers(actor) {
+    return [];
   }
 
   /**
-   * Post a line for each system-specific actor value that changed.
-   * @param {Actor} actor
-   * @param {object} stash  Merged results of stashActorChanges
-   * @param {import("../messages.mjs").Emit} emit
-   */
-  reportActorChanges(actor, stash, emit) {}
-
-  /**
-   * Old values of system-specific item data that the update will change.
+   * Trackers of system-specific item values. They are reported before the generic ones (quantity, uses, rename,
+   * equip, currency).
    * @param {Item} item  An item owned by a tracked actor
-   * @param {object} change
-   * @returns {object|null}  Null when nothing tracked changes
+   * @returns {import("../trackers/values.mjs").Tracker[]}
    */
-  stashItemChanges(item, change) {
-    return null;
+  getItemTrackers(item) {
+    return [];
   }
-
-  /**
-   * Post a line for each system-specific item value that changed. Runs before the generic item report
-   * (quantity, uses, rename, equip, currency), which always runs as well.
-   * @param {Item} item
-   * @param {object} stash  Merged results of stashItemChanges
-   * @param {import("../messages.mjs").Emit} emit
-   */
-  reportItemChanges(item, stash, emit) {}
 }

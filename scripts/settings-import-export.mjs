@@ -22,6 +22,11 @@ export async function readJsonFile(file) {
   return JSON.parse(await foundry.utils.readTextFromFile(file));
 }
 
+/** A setting value as it is written to JSON; sets become arrays. */
+function toPlainValue(value) {
+  return value instanceof Set ? [...value] : value;
+}
+
 function getModuleVersion() {
   return game.modules.get(MOD_ID)?.version;
 }
@@ -37,7 +42,7 @@ export function exportAllSettings() {
       const key = fullKey.slice(MOD_ID.length + 1);
       if (TRACKER_KEYS.has(key)) continue;
       try {
-        settingsData[key] = game.settings.get(MOD_ID, key);
+        settingsData[key] = toPlainValue(game.settings.get(MOD_ID, key));
       } catch (err) {
         console.warn(`[${MOD_ID}] Failed to read setting "${key}":`, err);
       }
@@ -140,7 +145,7 @@ export async function applyImportedData(data, filename = "file.json", options = 
   for (const key of matchingSettingKeys) {
     const value = incomingSettings[key];
     try {
-      if (game.settings.get(MOD_ID, key) !== value) {
+      if (JSON.stringify(toPlainValue(game.settings.get(MOD_ID, key))) !== JSON.stringify(value)) {
         await game.settings.set(MOD_ID, key, value);
         appliedSettingsCount++;
       }

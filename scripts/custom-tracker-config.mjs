@@ -42,8 +42,10 @@ export function checkTrackerPath(path, actor) {
     }
     return { status: "warn", message: t("Trackers.PathMissing", { actor: name }) };
   }
-  if ((stored === null) || (typeof stored === "object") || !Number.isFinite(Number(stored))) {
-    const value = (stored !== null) && (typeof stored === "object") ? "{…}" : String(stored);
+  // An empty number field, e.g. one that was never filled in
+  if (stored === null) return { status: "warn", message: t("Trackers.PathEmpty", { actor: name }) };
+  if ((typeof stored === "object") || !Number.isFinite(Number(stored))) {
+    const value = typeof stored === "object" ? "{…}" : String(stored);
     return { status: "error", message: t("Trackers.PathNotNumber", { actor: name, value }) };
   }
   return { status: "ok", message: t("Trackers.PathOk", { actor: name, value: String(stored) }) };

@@ -5,185 +5,146 @@ import { MOD_ID } from "../constants.mjs";
 import { adapter } from "../systems/index.mjs";
 import { getWorldBool } from "../settings.mjs";
 import { isNameBlacklisted } from "../blacklist.mjs";
-import { buildRecipients, createEmitter } from "../messages.mjs";
-import { stashCurrency, reportCurrency } from "../currency.mjs";
-import ChangeDebouncer from "../debounce.mjs";
-import {
-  describeChange, escapeHTML, formatLine, getActorLink, getDelta, getItemLink, isSkipped, readNumber, readRaw, toneOf,
-  updateTouchesRoots, willUpdatePath
-} from "../utils.mjs";
-import { getTrackedActor } from "./tracked-actor.mjs";
-import { t } from "../i18n.mjs";
+import { createEmitter, snapshotTarget } from "../messages.mjs";
+import { isSkipped, itemRef, readNumber, readRaw, updateTouchesRoots } from "../utils.mjs";
+import { getCurrencyTrackers } from "./currency.mjs";
+import { getTrackedActor, isIgnoredItem } from "./filters.mjs";
+import { readAfter, readBefore } from "./values.mjs";
 
 // Everything tracked on items lives under `system` or is the name
 const ITEM_WATCHED_ROOTS = new Set(["system", "name"]);
 const ITEM_DELETE_STASH = new WeakMap();
 
-/** An item in a merged "Items" message, with its quantity when there is more than one. */
-function itemEntry(html, qty) {
-  return qty > 1 ? `${html} ×${qty}` : html;
+/** Whether adding, removing or changing the amount of an item is tracked. Coins kept as items are currency. */
+function isAmountTracked(item) {
+  return getWorldBool(adapter.getCoinItemLabel(item) ? "trackCurrency" : adapter.getItemSetting(item), true);
 }
 
-/** Remaining limited uses of an item, read from spent or remaining uses depending on the system. */
-function readRemainingUses(item, paths) {
-  if (paths.usesValue) return readNumber(item, paths.usesValue);
-  return readNumber(item, paths.usesMax) - readNumber(item, paths.usesSpent);
-}
-
-/**
- * Old values of everything tracked that the update will change.
- * @returns {object|null}  {qty, name, uses, equip, currency, system}, or null when nothing tracked changes
- */
-function stashItemChanges(item, change) {
-  const paths = adapter.getItemPaths(item);
-  const trackItems = getWorldBool("trackItemChanges");
-  const willUses = trackItems && (willUpdatePath(change, paths.usesSpent) || willUpdatePath(change, paths.usesValue))
-    && readNumber(item, paths.usesMax) > 0;
-
-  const stash = {
-    qty: trackItems && willUpdatePath(change, paths.quantity) ? (readNumber(item, paths.quantity) || 0) : undefined,
-    name: trackItems && willUpdatePath(change, "name") ? String(item.name ?? "") : undefined,
-    uses: willUses ? readRemainingUses(item, paths) : undefined,
-    equip: getWorldBool("trackEquipUnequip") && willUpdatePath(change, paths.equipped)
-      ? Boolean(readRaw(item, paths.equipped)) : undefined,
-    currency: isNameBlacklisted(item.name) ? undefined : stashCurrency(item, change),
-    system: adapter.stashItemChanges(item, change) ?? undefined
+function getQuantityTracker(path) {
+  return {
+    id: "quantity",
+    paths: [path],
+    read: doc => readNumber(doc, path),
+    report: (old, now, { doc }) => {
+      const coinLabel = adapter.getCoinItemLabel(doc);
+      if (coinLabel) return { icon: "coins", text: coinLabel, old, now, tone: "currency", kind: "currency" };
+      if (old === 0 && now === 1) return { group: "items", sign: "+", ref: itemRef(doc) };
+      if (old === 1 && now === 0) return { group: "items", sign: "-", ref: itemRef(doc) };
+      return { icon: "backpack", text: itemRef(doc), old, now, tone: now > old ? "gain" : "loss", kind: "item" };
+    }
   };
-  return Object.values(stash).some(v => v !== undefined) ? stash : null;
 }
 
-function reportQuantity(item, old, emit) {
-  const now = readNumber(item, adapter.getItemPaths(item).quantity) || 0;
-  const delta = getDelta(old, now);
-  if (delta === 0) return;
-  const actor = getActorLink(item.parent);
-
-  // Coins kept as items (PF2e) read as currency
-  const coinLabel = adapter.getCoinItemLabel(item);
-  if (coinLabel) {
-    emit(formatLine({ icon: "coins", actor, text: escapeHTML(coinLabel), ...describeChange(old, now) }), "currency", "currency");
-  }
-  else if (old === 0 && now === 1) emit.group("items", "+", getItemLink(item));
-  else if (old === 1 && now === 0) emit.group("items", "-", getItemLink(item));
-  else emit(formatLine({ icon: "backpack", actor, text: getItemLink(item), ...describeChange(old, now) }), toneOf(delta), "item");
+/** Limited uses, read from spent or remaining uses depending on the system. */
+function getUsesTracker({ usesMax, usesSpent, usesValue }) {
+  return {
+    id: "uses",
+    paths: [usesSpent, usesValue].filter(Boolean),
+    read: doc => (usesValue ? readNumber(doc, usesValue) : readNumber(doc, usesMax) - readNumber(doc, usesSpent)),
+    report: (old, now, { doc, changes }) => {
+      const max = readNumber(doc, usesMax);
+      if (!(max > 0)) return null;
+      // Spending the last use of one of several items (dnd5e's auto-destroy) lowers the quantity and refills the uses
+      // in one update. The quantity line reports it; refilled uses would read as regained.
+      const quantity = changes.get("quantity");
+      if (quantity && quantity.now < quantity.old && now === max && now > old) return null;
+      return {
+        icon: "battery-half", text: { k: "Line.ItemUses", d: { item: itemRef(doc) } }, old, now, max,
+        tone: now > old ? "gain" : "spend", kind: "item-uses"
+      };
+    }
+  };
 }
 
-function reportItemChanges(item, stash) {
-  const actor = item.parent;
-  if (!actor) return;
-  const emit = createEmitter(actor, null, { rest: stash.rest });
+const NAME_TRACKER = {
+  id: "name",
+  paths: ["name"],
+  read: doc => String(doc.name ?? ""),
+  report: (old, now, { doc }) => (isNameBlacklisted(old) ? null
+    : { icon: "pen", text: { k: "Line.Renamed", d: { old, item: itemRef(doc) } }, tone: "neutral", kind: "item" })
+};
 
-  if (stash.system) adapter.reportItemChanges(item, stash.system, emit);
-  if (isNameBlacklisted(item.name)) return;
+function getEquippedTracker(path) {
+  return {
+    id: "equipped",
+    paths: [path],
+    read: doc => Boolean(readRaw(doc, path)),
+    report: (old, now, { doc }) => ({
+      icon: "shirt", text: { k: now ? "Line.ItemEquipped" : "Line.ItemUnequipped", d: { item: itemRef(doc) } },
+      tone: "neutral", kind: "equip"
+    })
+  };
+}
 
+/** @returns {import("./values.mjs").Tracker[]} */
+export function getItemTrackers(item) {
   const paths = adapter.getItemPaths(item);
-  const actorLink = getActorLink(actor);
-  const itemLink = getItemLink(item);
-
-  if (stash.qty !== undefined) reportQuantity(item, stash.qty, emit);
-
-  if (stash.uses !== undefined) {
-    const max = readNumber(item, paths.usesMax);
-    const now = readRemainingUses(item, paths);
-    // Spending the last use of one of several items (dnd5e's auto-destroy) lowers the quantity and refills the uses
-    // in one update. The quantity line reports it; refilled uses would read as regained.
-    const refilledByQuantity = stash.qty !== undefined && now === max && now > stash.uses
-      && (readNumber(item, paths.quantity) || 0) < stash.qty;
-    if (now !== stash.uses && max > 0 && !refilledByQuantity) {
-      const line = formatLine({
-        icon: "battery-half", actor: actorLink, text: t("Line.ItemUses", { item: itemLink }),
-        ...describeChange(stash.uses, now, { suffix: ` / ${max}` })
-      });
-      emit(line, toneOf(now - stash.uses, "spend"), "item-uses");
-    }
-  }
-
-  if (stash.name !== undefined && item.name !== stash.name && !isNameBlacklisted(stash.name)) {
-    emit(formatLine({ icon: "pen", actor: actorLink, text: `${escapeHTML(stash.name)} → ${itemLink}` }), "neutral", "item");
-  }
-
-  if (stash.equip !== undefined) {
-    const now = Boolean(readRaw(item, paths.equipped));
-    if (now !== stash.equip) {
-      const text = t(now ? "Line.ItemEquipped" : "Line.ItemUnequipped", { item: itemLink });
-      emit(formatLine({ icon: "shirt", actor: actorLink, text }), "neutral", "equip");
-    }
-  }
-
-  if (stash.currency) reportCurrency(item, stash.currency, emit);
+  const trackItems = getWorldBool("trackItemChanges", true);
+  const trackers = [...adapter.getItemTrackers(item)];
+  if (paths.quantity && isAmountTracked(item)) trackers.push(getQuantityTracker(paths.quantity));
+  if (trackItems && paths.usesMax) trackers.push(getUsesTracker(paths));
+  if (trackItems) trackers.push(NAME_TRACKER);
+  if (paths.equipped && getWorldBool("trackEquipUnequip")) trackers.push(getEquippedTracker(paths.equipped));
+  trackers.push(...getCurrencyTrackers(item));
+  return trackers;
 }
 
-const debouncer = new ChangeDebouncer(reportItemChanges);
+/** Post an item added to or removed from an actor. */
+function emitAmount(emit, { sign, coinLabel, group, ref, qty }) {
+  if (!coinLabel) return emit.group(group, sign, ref);
+  const [old, now] = sign === "+" ? [0, qty] : [qty, 0];
+  return emit.line({ icon: "coins", text: coinLabel, old, now, tone: "currency", kind: "currency" });
+}
 
-export function registerItemTracking() {
+/** @param {import("../collector.mjs").default} collector */
+export function registerItemTracking(collector) {
   Hooks.on("createItem", (item, options, userId) => {
-    if (userId !== game.userId || isSkipped(options) || !getWorldBool("trackItemChanges")) return;
+    if (userId !== game.userId || isSkipped(options)) return;
     const actor = getTrackedActor(item.parent);
-    if (!actor || isNameBlacklisted(item.name)) return;
-
+    if (!actor || isIgnoredItem(item) || !isAmountTracked(item)) return;
     const qty = readNumber(item, adapter.getItemPaths(item).quantity) || 1;
-    const emit = createEmitter(actor);
-    const coinLabel = adapter.getCoinItemLabel(item);
-    if (coinLabel) {
-      const line = formatLine({ icon: "coins", actor: getActorLink(actor), text: escapeHTML(coinLabel), ...describeChange(0, qty) });
-      emit(line, "currency", "currency");
-      return;
-    }
-    emit.group("items", "+", itemEntry(getItemLink(item), qty));
+    emitAmount(createEmitter(actor), {
+      sign: "+", coinLabel: adapter.getCoinItemLabel(item), group: adapter.getItemGroup(item), ref: itemRef(item, qty), qty
+    });
   });
 
-  Hooks.on("preUpdateItem", (item, change, options, userId) => {
+  Hooks.on("preUpdateItem", (item, change, options) => {
     if (isSkipped(options) || !getTrackedActor(item.parent)) return;
     if (!updateTouchesRoots(change, ITEM_WATCHED_ROOTS)) return;
-    const stash = stashItemChanges(item, change);
-    if (!stash) return;
-    stash.rest = adapter.getRest(item, options) ?? undefined;
-    // Stored on the operation options (keyed by item ID, since one operation can update many items)
-    // rather than a module-level map, so a no-op update cannot leave a stale stash behind.
+    const ignored = isIgnoredItem(item);
+    const before = readBefore(getItemTrackers(item).filter(tracker => !ignored || tracker.always), item, change);
+    if (!before.length) return;
+    // See preUpdateActor; keyed by item ID, since one operation can update many items
     options[MOD_ID] ??= {};
-    options[MOD_ID][item.id] = stash;
+    options[MOD_ID][item.id] = before;
   });
 
   Hooks.on("updateItem", (item, change, options, userId) => {
-    if (userId !== game.userId || isSkipped(options) || !(item.parent instanceof Actor)) return;
-    const stash = options?.[MOD_ID]?.[item.id];
-    // An update without tracked changes still extends a pending report
-    if (stash || debouncer.has(item)) debouncer.push(item, stash);
+    const before = options?.[MOD_ID]?.[item.id];
+    if (userId !== game.userId || !before || !(item.parent instanceof Actor)) return;
+    collector.push(item.parent, item, readAfter(getItemTrackers(item), item, before), adapter.getRest(item, options));
   });
 
-  Hooks.on("preDeleteItem", (item, options, userId) => {
-    if (isSkipped(options) || !getWorldBool("trackItemChanges")) return;
+  Hooks.on("preDeleteItem", (item, options) => {
+    if (isSkipped(options)) return;
     const actor = getTrackedActor(item.parent);
-    if (!actor || isNameBlacklisted(item.name)) return;
+    if (!actor || isIgnoredItem(item) || !isAmountTracked(item)) return;
 
     const qtyPath = adapter.getItemPaths(item).quantity;
+    const hasQty = Boolean(qtyPath) && foundry.utils.hasProperty(item, qtyPath);
+    const qty = hasQty ? readNumber(item, qtyPath) : 1;
+    if (qty === 0) return;
+    const { n, q } = itemRef(item, qty);
     ITEM_DELETE_STASH.set(item, {
-      // The actor's UUID and link, since the item and possibly the actor are gone when the message is built
-      target: { uuid: actor.uuid, link: getActorLink(actor) },
-      whisper: buildRecipients(actor),
-      name: item.name,
-      qty: readNumber(item, qtyPath),
-      hasQty: Boolean(qtyPath) && foundry.utils.hasProperty(item, qtyPath),
-      coinLabel: adapter.getCoinItemLabel(item)
+      target: snapshotTarget(actor),
+      // Deleted items can't be linked any more
+      amount: { sign: "-", coinLabel: adapter.getCoinItemLabel(item), group: adapter.getItemGroup(item), ref: q ? { n, q } : { n }, qty }
     });
   });
 
   Hooks.on("deleteItem", (item, options, userId) => {
-    if (userId !== game.userId || !getWorldBool("trackItemChanges")) return;
     const stash = ITEM_DELETE_STASH.get(item);
     ITEM_DELETE_STASH.delete(item);
-    if (!stash || isNameBlacklisted(stash.name)) return;
-
-    const { target, whisper, name, qty, hasQty, coinLabel } = stash;
-    if (hasQty && qty === 0) return;
-    const emit = createEmitter(target, whisper);
-
-    if (coinLabel) {
-      const line = formatLine({ icon: "coins", actor: target.link, text: escapeHTML(coinLabel), ...describeChange(qty, 0) });
-      emit(line, "currency", "currency");
-      return;
-    }
-    // Deleted items can't be linked any more
-    emit.group("items", "-", itemEntry(escapeHTML(name), hasQty ? qty : 1));
+    if (userId === game.userId && stash) emitAmount(createEmitter(stash.target), stash.amount);
   });
 }

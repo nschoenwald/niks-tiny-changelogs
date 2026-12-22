@@ -56,6 +56,17 @@ export function getCustomResources() {
   return cachedCustomResources;
 }
 
+/** Checkboxes for the item types of the system and its modules. */
+function createItemTypesInput(field, { name, value }) {
+  const types = game.documentTypes.Item.filter(type => type !== CONST.BASE_DOCUMENT_TYPE);
+  const options = types.map(type => {
+    const label = CONFIG.Item.typeLabels?.[type];
+    return { value: type, label: label && game.i18n.has(label) ? game.i18n.localize(label) : type };
+  });
+  options.sort((a, b) => a.label.localeCompare(b.label, game.i18n.lang));
+  return foundry.applications.fields.createMultiSelectInput({ name, value: Array.from(value ?? []), options, type: "checkboxes" });
+}
+
 /** @param {import("./systems/base.mjs").default} adapter  Registers the system-specific settings */
 export function registerSettings(adapter) {
   game.settings.register(MOD_ID, "compactMessages", {
@@ -77,6 +88,17 @@ export function registerSettings(adapter) {
   game.settings.register(MOD_ID, "simpleOutput", {
     ...settingText("simpleOutput"),
     scope: "world", config: true, type: Boolean, default: false
+  });
+
+  game.settings.register(MOD_ID, "mergeHpChanges", {
+    ...settingText("mergeHpChanges"),
+    scope: "world", config: true, type: Boolean, default: true
+  });
+
+  game.settings.register(MOD_ID, "deleteAfterDays", {
+    ...settingText("deleteAfterDays"),
+    scope: "world", config: true, default: 0,
+    type: new foundry.data.fields.NumberField({ required: true, nullable: false, integer: true, min: 0, max: 3650, initial: 0 })
   });
 
   game.settings.register(MOD_ID, "messageVisibility", {
@@ -135,6 +157,14 @@ export function registerSettings(adapter) {
   game.settings.register(MOD_ID, "nameBlacklist", {
     ...settingText("nameBlacklist"),
     scope: "world", config: true, type: String, default: ""
+  });
+
+  game.settings.register(MOD_ID, "ignoredItemTypes", {
+    ...settingText("ignoredItemTypes"),
+    scope: "world", config: true, default: [],
+    // Without choices in the field: a type of a module that is off for now must not invalidate the setting
+    type: new foundry.data.fields.SetField(new foundry.data.fields.StringField({ required: true, blank: false })),
+    input: createItemTypesInput
   });
 
   // Delegate system specific settings

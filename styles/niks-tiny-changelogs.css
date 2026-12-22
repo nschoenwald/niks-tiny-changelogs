@@ -198,24 +198,25 @@ li.chat-message.tiny-monitor-msg .tm-rows {
   line-height: 1.4;
 }
 
-/* Rest summaries: each row is a full changelog line in its own tone. The actor is named in the summary line, so the
-   rows hide theirs and what changed takes its place at the left. --tm-ink-tone is set again because the message's
+/* Rest summaries and changes of several actors: each row is a full changelog line in its own tone. A rest names the
+   actor in the summary line, so its rows hide theirs and what changed takes its place at the left; for several actors
+   the summary line names what changed, so their rows hide that instead. --tm-ink-tone is set again because the message's
    value was already computed from the message's tone. */
-li.chat-message.tiny-monitor-msg .tm-rest-row {
+li.chat-message.tiny-monitor-msg :is(.tm-rest-row, .tm-actor-row) {
   --tm-ink-tone: color-mix(in oklab, var(--tm-tone) var(--tm-ink), currentColor);
 }
 
-li.chat-message.tiny-monitor-msg .tm-rest-row[data-tone="gain"] { --tm-tone: var(--tm-tone-gain); }
-li.chat-message.tiny-monitor-msg .tm-rest-row[data-tone="loss"] { --tm-tone: var(--tm-tone-loss); }
-li.chat-message.tiny-monitor-msg .tm-rest-row[data-tone="spend"] { --tm-tone: var(--tm-tone-spend); }
-li.chat-message.tiny-monitor-msg .tm-rest-row[data-tone="currency"] { --tm-tone: var(--tm-tone-currency); }
-li.chat-message.tiny-monitor-msg .tm-rest-row[data-tone="neutral"] { --tm-tone: var(--tm-tone-neutral); }
+li.chat-message.tiny-monitor-msg :is(.tm-rest-row, .tm-actor-row)[data-tone="gain"] { --tm-tone: var(--tm-tone-gain); }
+li.chat-message.tiny-monitor-msg :is(.tm-rest-row, .tm-actor-row)[data-tone="loss"] { --tm-tone: var(--tm-tone-loss); }
+li.chat-message.tiny-monitor-msg :is(.tm-rest-row, .tm-actor-row)[data-tone="spend"] { --tm-tone: var(--tm-tone-spend); }
+li.chat-message.tiny-monitor-msg :is(.tm-rest-row, .tm-actor-row)[data-tone="currency"] { --tm-tone: var(--tm-tone-currency); }
+li.chat-message.tiny-monitor-msg :is(.tm-rest-row, .tm-actor-row)[data-tone="neutral"] { --tm-tone: var(--tm-tone-neutral); }
 
-li.chat-message.tiny-monitor-msg.tm-style-solid .tm-rest-row {
+li.chat-message.tiny-monitor-msg.tm-style-solid :is(.tm-rest-row, .tm-actor-row) {
   --tm-ink-tone: #ffffff;
 }
 
-li.chat-message.tiny-monitor-msg .tm-rest-row .tiny-monitor-line {
+li.chat-message.tiny-monitor-msg :is(.tm-rest-row, .tm-actor-row) .tiny-monitor-line {
   font-size: inherit;
 }
 
@@ -226,6 +227,26 @@ li.chat-message.tiny-monitor-msg .tm-rest-row .tm-actor {
 li.chat-message.tiny-monitor-msg .tm-rest-row .tm-text {
   margin-right: auto;
   text-align: left;
+}
+
+li.chat-message.tiny-monitor-msg .tm-actor-row .tm-text,
+li.chat-message.tiny-monitor-msg .tm-names {
+  display: none;
+}
+
+li.chat-message.tiny-monitor-msg .tm-actor-row .tiny-monitor-line {
+  flex-wrap: nowrap;
+}
+
+li.chat-message.tiny-monitor-msg .tm-actor-row .tm-actor {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* With the rows hidden, the summary line names the actors instead */
+li.chat-message.tiny-monitor-msg.tm-compact:not(:hover, :focus-within) .tm-names {
+  display: inline;
 }
 
 li.chat-message.tiny-monitor-msg .tm-sign {

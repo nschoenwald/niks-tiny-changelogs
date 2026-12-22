@@ -2,6 +2,33 @@
 
 All notable changes to this project will be documented in this file.
 
+## 14.24.0
+### Added
+- **Merged HP changes**: When three or more actors take damage or heal at once (e.g. from a fireball), you get one message with a row per actor. Turn off **Merge HP Changes** for separate messages.
+- **Delete old changelogs**: Set **Delete Old Changelogs (Days)** to have old changelog messages deleted from the chat when a GM loads the world. Off by default. Other chat messages are never touched.
+- **Ignored Item Types**: Choose types of items whose changes aren't logged.
+- **D&D 5e**: Legendary Actions and Legendary Resistances can be logged (off by default).
+- **PF2e**: Hero Points, Focus Points, Stamina and Resolve, XP, spell slots and the value of conditions (`Frightened 1 → 2`) are now logged.
+- **Shadowdark**: Luck, level, XP and lost spells are now logged.
+- **Demonlord**: Insanity, Corruption and Fortune are now logged.
+
+### Changed
+- **Your language and settings**: New changelog messages appear in each user's own language, and **Simplified Output** now also changes those already in the chat.
+- **PF2e**: Conditions and effects now read "gained Frightened" instead of "added Frightened", with their own setting.
+- **NPC Message Audience** now covers everything that isn't a player character, such as vehicles and hazards.
+- **Long series of changes** are now reported while they are still going on, not only once they stop.
+
+### Fixed
+- **/reply** answers the last real whisper again instead of a changelog message.
+- **Wrong numbers**: When two users changed the same value at nearly the same time, the change could be counted twice.
+- **Active Effects**: Effects that run out are now logged as lost, and effects added while disabled are no longer logged as gained.
+- **Exhaustion (D&D 5e)**: Exhaustion set through the status effect is now logged.
+- **Magic items (D&D 5e)**: The hidden spells of magic items no longer show up as added or removed.
+- **Coins (PF2e)**: Coins now follow **Track Currency** instead of **Track Item Changes**.
+- **Compendiums**: Editing actors in a compendium is no longer logged.
+- **Lost messages**: If the GM's game doesn't respond, the player's game now posts the message after a few seconds.
+- **Custom Tracked Values**: The path check no longer reports an error for a number field that is still empty.
+
 ## 14.23.1
 ### Changed
 - **French translation**: 21 more strings reviewed by Kameleau: exhaustion, class levels, rest summaries, Bloodied and the custom tracker path checks. Thank you!

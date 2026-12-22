@@ -14,7 +14,7 @@
       },
       "simpleOutput": {
         "Name": "Simplified Output",
-        "Hint": "If enabled, changelog messages only show the change (e.g. '+5') instead of also showing the old and new value (e.g. '10 → 15'). Applies to messages posted after the change."
+        "Hint": "If enabled, changelog messages only show the change (e.g. '+5') instead of also showing the old and new value (e.g. '10 → 15')."
       },
       "messageVisibility": {
         "Name": "Message Visibility",
@@ -26,7 +26,7 @@
       },
       "npcAudience": {
         "Name": "NPC Message Audience",
-        "Hint": "Controls who can see changelog messages for NPC actors. 'GM only' whispers exclusively to GMs. 'GM + Owners' whispers to GMs and the owning player(s) (default). 'Everyone' posts a public message visible to all players and GMs. Only applies when Message Visibility is set to 'GM + Owners' or 'Everyone'.",
+        "Hint": "Controls who can see changelog messages for NPCs and all other actors that aren't player characters (e.g. vehicles and hazards). 'GM only' whispers exclusively to GMs. 'GM + Owners' whispers to GMs and the owning player(s) (default). 'Everyone' posts a public message visible to all players and GMs. Only applies when Message Visibility is set to 'GM + Owners' or 'Everyone'.",
         "GM": "GM only",
         "GMOwners": "GM + Owners (default)",
         "Everyone": "Everyone"
@@ -53,7 +53,7 @@
       },
       "trackActiveEffects": {
         "Name": "Track Active Effects",
-        "Hint": "If enabled, the module will log when Active Effects are added, removed, enabled, or disabled on an actor."
+        "Hint": "If enabled, the module will log when Active Effects are added, removed, enabled or disabled on an actor, or expire."
       },
       "nameBlacklist": {
         "Name": "Ignored Names / Blacklist",
@@ -140,6 +140,58 @@
       "trackMorkBorgPowers": {
         "Name": "Track Powers",
         "Hint": "If enabled, logs when a character uses or recovers Powers."
+      },
+      "mergeHpChanges": {
+        "Name": "Merge HP Changes",
+        "Hint": "If enabled, HP changes of three or more actors at once (e.g. a fireball) are posted as one message with a row per actor instead of a message each."
+      },
+      "deleteAfterDays": {
+        "Name": "Delete Old Changelogs (Days)",
+        "Hint": "Changelog messages older than this many days are permanently deleted from the chat when a GM loads the world. Other chat messages and notices about deleted messages are kept. 0 keeps everything (default)."
+      },
+      "ignoredItemTypes": {
+        "Name": "Ignored Item Types",
+        "Hint": "Changes of items of the checked types are not logged. To ignore single items, use Ignored Names / Blacklist."
+      },
+      "trackDnd5eLegendary": {
+        "Name": "Track Legendary Actions and Resistances",
+        "Hint": "If enabled, logs when a creature spends or regains legendary actions or legendary resistances. Off by default, since legendary actions change every round."
+      },
+      "trackPf2eConditions": {
+        "Name": "Track Conditions and Effects",
+        "Hint": "If enabled, logs when conditions and effects are added to or removed from an actor, and when the value of a condition changes."
+      },
+      "trackPf2eResources": {
+        "Name": "Track Hero Points and Focus Points",
+        "Hint": "If enabled, logs changes of Hero Points, Focus Points and, with the stamina variant, Stamina and Resolve."
+      },
+      "trackPf2eSpellSlots": {
+        "Name": "Track Spell Slots",
+        "Hint": "If enabled, logs when spell slots or prepared spells are expended or regained."
+      },
+      "trackPf2eXP": {
+        "Name": "Track XP",
+        "Hint": "If enabled, logs when a character gains or loses XP."
+      },
+      "trackShadowdarkLuck": {
+        "Name": "Track Luck",
+        "Hint": "If enabled, logs when a character gains or spends a luck token."
+      },
+      "trackShadowdarkXP": {
+        "Name": "Track Level and XP",
+        "Hint": "If enabled, logs when a character's level or XP changes."
+      },
+      "trackShadowdarkSpells": {
+        "Name": "Track Lost Spells",
+        "Hint": "If enabled, logs when a spell or class ability is lost after a failed check, and when it is available again."
+      },
+      "trackDemonlordInsanity": {
+        "Name": "Track Insanity and Corruption",
+        "Hint": "If enabled, logs when an actor's Insanity or Corruption changes."
+      },
+      "trackDemonlordFortune": {
+        "Name": "Track Fortune",
+        "Hint": "If enabled, logs when a character gains or spends Fortune."
       }
     },
     "Line": {
@@ -169,7 +221,12 @@
       "EffectDisabled": "disabled {effect}",
       "Rest": "Rest",
       "ShortRest": "Short Rest",
-      "LongRest": "Long Rest"
+      "LongRest": "Long Rest",
+      "Actors": "{count} actors",
+      "Renamed": "{old} → {item}",
+      "Insanity": "Insanity",
+      "Corruption": "Corruption",
+      "Fortune": "Fortune"
     },
     "Coin": {
       "Platinum": "Platinum",
@@ -200,7 +257,9 @@
       "HitDiceDie": "Hit Dice ({die})",
       "Exhaustion": "Exhaustion",
       "ClassLevel": "{item} level",
-      "ActivityUses": "{item}: {activity} uses"
+      "ActivityUses": "{item}: {activity} uses",
+      "LegendaryActions": "Legendary Actions",
+      "LegendaryResistances": "Legendary Resistances"
     },
     "Chat": {
       "OnlyGMDelete": "Changelog messages can only be deleted by a GM.",
@@ -253,7 +312,8 @@
       "NoneFound": "No custom tracker configurations found in the selected file.",
       "Imported": "Imported {count} custom tracker(s). Click \"Save Changes\" to save.",
       "ImportFailed": "Failed to import custom trackers: {error}",
-      "Exported": "Exported {count} custom trackers to {file}"
+      "Exported": "Exported {count} custom trackers to {file}",
+      "PathEmpty": "Found on {actor}, but it is empty there. That's fine if it is a number field: the tracker posts once it is filled in."
     },
     "ImportExport": {
       "Title": "Nik's Tiny Change Logs: Import / Export Settings",
@@ -290,6 +350,21 @@
       "SkippedInvalid": "Some settings had invalid values and were skipped: {keys}",
       "NoPermission": "You do not have permission to modify world settings.",
       "ImportFailed": "Import failed: {error}"
+    },
+    "Pf2e": {
+      "Stamina": "Stamina",
+      "Resolve": "Resolve",
+      "HeroPoints": "Hero Points",
+      "FocusPoints": "Focus Points",
+      "Slots": "Rank {rank} slots"
+    },
+    "Shadowdark": {
+      "LuckGained": "gained a luck token",
+      "LuckSpent": "spent a luck token",
+      "LuckTokens": "Luck tokens",
+      "Level": "Level",
+      "SpellLost": "lost {spell} until rest",
+      "SpellRegained": "regained {spell}"
     }
   }
 }

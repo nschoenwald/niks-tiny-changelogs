@@ -6,7 +6,7 @@
 
 **Nik's Tiny Change Logs** is a lightweight Foundry VTT module that monitors changes to your actors and tokens, posting clean, concise, one-line chat messages to keep everyone informed without cluttering the chat log. 
 
-It keeps track of health changes, currency adjustments, item inventory updates, monitors deleted chat messages, and includes specialized tracking for DnD5e mechanics like inspiration, death saves, and spell usage, as well as Mörk Borg mechanics like Omens, Powers, and Silver.
+It keeps track of health changes, currency adjustments, item inventory updates, monitors deleted chat messages, and includes specialized tracking for DnD5e mechanics like inspiration, death saves, and spell usage, as well as mechanics of PF2e, Shadowdark, Demonlord and Mörk Borg.
 
 ---
 
@@ -36,7 +36,9 @@ Every line has the same layout: an icon for what kind of thing changed and the a
 
 The colour says what the change means, with five colours: green for gains, red for losses, purple for spent resources (spell slots, Hit Dice, uses), gold for currency and grey-blue for neutral changes (renames, equipping, preparing spells). Custom tracked values use their own colour.
 
-Changes that happen together are combined: adding and removing several items, preparing several spells or gaining several effects at once (e.g. on a level-up) posts one message per actor, such as "Items +3 −4" with the added and removed items below.
+Changes that happen together are combined: adding and removing several items, preparing several spells or gaining several effects at once (e.g. on a level-up) posts one message per actor, such as "Items +3 −4" with the added and removed items below. HP changes of three or more actors at once (e.g. from a fireball) are posted as one message with a row per actor; disable **Merge HP Changes** for separate messages.
+
+Each user sees changelog messages in their own language.
 
 ### 🎒 Item & Inventory Tracking
 Keep an eye on what your players pick up or consume!
@@ -56,7 +58,7 @@ Changelog messages about a player's changes are created by the GM, so players do
 Optionally logs when an item is equipped or unequipped on an actor (in Demonlord: worn or taken off). Enable this via the **Track Equip / Unequip** setting. Not available in PF2e, which tracks how an item is carried rather than whether it is equipped.
 
 ### ✨ Active Effect Tracking *(disabled by default)*
-Optionally logs when Active Effects are added, removed, enabled, or disabled on an actor. Only effects that actually apply to the actor are reported, including effects transferred from its items; effects that live on an item for other purposes (e.g. a spell's effect meant for its targets, or enchantments) are ignored. Enable this via the **Track Active Effects** setting.
+Optionally logs when Active Effects are added, removed, enabled, or disabled on an actor, or run out. Only effects that actually apply to the actor are reported, including effects transferred from its items; effects that live on an item for other purposes (e.g. a spell's effect meant for its targets, or enchantments) are ignored. Enable this via the **Track Active Effects** setting.
 
 In D&D 5e, the Bloodied condition the system applies and removes by itself is left out unless you enable **Track Bloodied**: it changes with nearly every hit and could tell players how hurt an enemy is.
 
@@ -103,6 +105,23 @@ The module includes deep integration with the DnD5e system (6.1.2 or newer):
 - **Exhaustion**: Logs when an actor's exhaustion level rises or falls.
 - **Rest Summary**: Everything a short or long rest restores (HP, Hit Dice, spell slots, uses, …) is posted as one message per actor, e.g. "Long Rest", instead of a message per change. With Compact Messages, hover over it to see each change. A rest that changes only one thing posts that one line. Disable **Summarize Rests** for separate messages. (Nik's DnD5e Tweaks still sums up the Hit Dice rolled during a short rest in its own message.)
 
+- **Legendary Actions and Resistances** *(disabled by default)*: Logs when a creature spends or regains them.
+
+### 🎲 PF2e Specific Features
+- **Conditions and Effects**: Logs when an actor gains or loses them, and when the value of a condition changes (`Frightened 1 → 2 +1`).
+- **Hero Points and Focus Points**: Logs changes, as well as Stamina and Resolve with the stamina variant.
+- **Spell Slots**: Logs when spell slots or prepared spells are expended or regained.
+- **Experience Points**: Logs when a character gains or loses XP.
+
+### 🔦 Shadowdark Specific Features
+- **Luck**: Logs when a character gains or spends luck tokens.
+- **Level and XP**: Logs changes of a character's level and XP.
+- **Lost Spells**: Logs when a spell or class ability is lost after a failed check, and when it is available again.
+
+### 😈 Demonlord Specific Features
+- **Insanity and Corruption**: Logs changes of either.
+- **Fortune**: Logs when a character gains or spends Fortune.
+
 ### 💀 Mörk Borg Specific Features
 The module includes integration with the Mörk Borg system:
 - **Attributes**: Logs when a characters increases or decreases an Attribute score.
@@ -122,8 +141,11 @@ You can customize the module's behavior in the settings to perfectly match your 
   - *Tinted* (default): your system's chat card with a light tint and a coloured stripe, so e.g. D&D 5e's paper texture still shows.
   - *Solid*: the line is filled with its colour, with white text.
   - *System card*: your system's chat card unchanged apart from a coloured stripe.
-- **Simplified Output**: Show only the change (`+5`) instead of also showing the old and new value (`10 → 15`). Applies to new messages; Message Style and Compact Messages also change the messages already in the chat.
-- **Compact Messages**: Keep each changelog message to one line; it expands on hover, keyboard focus or tap.
+- **Simplified Output**: Show only the change (`+5`) instead of also showing the old and new value (`10 → 15`). Like Message Style and Compact Messages, it also changes messages already in the chat (Simplified Output: those from version 14.24.0 on).
+- **Compact Messages**: Keep each changelog message to one line; it expands on hover or keyboard focus.
+- **Merge HP Changes**: Post HP changes of three or more actors at once as one message (default).
+- **Delete Old Changelogs (Days)**: Permanently deletes changelog messages older than this many days when a GM loads the world. Other chat messages and notices about deleted messages are kept. 0 (default) keeps everything.
+- **Ignored Item Types**: Changes of items of the checked types aren't logged.
 - **Ignored Names / Blacklist**: A flexible, free-text blacklist to prevent specific items, Active Effects, or custom resources from being reported (e.g., spammy paladin auras or utility items).
   - Supports comma-separated or newline-separated names (case-insensitive, e.g. `Aura of Protection, Torch`).
   - Supports wildcards (e.g. `Aura of *` to catch *Aura of Protection*, *Aura of Courage*, etc., or `*Aura*`).
@@ -133,11 +155,11 @@ You can customize the module's behavior in the settings to perfectly match your 
   - *Everyone* (Public chat messages visible to all players and GMs)
   - *GM only* (Private whispers exclusively to GMs; player clients will not see logs even for actions they perform)
   - *Player only* (Whispered exclusively to non-GM players; hidden from GMs)
-- **NPC Message Audience**: When Message Visibility is set to 'GM + Owners' or 'Everyone', this further refines who receives NPC changelog messages (NPCs are the system's NPC actor types: `npc` in dnd5e and pf2e, `NPC` in Shadowdark, creatures in Demonlord, creatures and followers in Mörk Borg):
+- **NPC Message Audience**: When Message Visibility is set to 'GM + Owners' or 'Everyone', this further refines who receives changelog messages about NPCs and all other actors that aren't player characters, such as vehicles and hazards:
   - *GM + Owners* (Whispered to GMs and any owning player(s) of the NPC, default)
   - *GM only* (Private whispers exclusively to GMs)
   - *Everyone* (Public chat messages visible to all players and GMs)
-- **Feature Toggles**: You can individually enable or disable Currency Tracking, Item Changes, Deleted Message Tracking, Equip/Unequip Tracking, Active Effect Tracking, and all DnD5e-specific trackers.
+- **Feature Toggles**: You can individually enable or disable Currency Tracking, Item Changes, Deleted Message Tracking, Equip/Unequip Tracking, Active Effect Tracking, and all system-specific trackers.
 
 ### Performance
 The module is built to stay out of the way during busy sessions:
@@ -159,6 +181,8 @@ If the module fails to detect your system's data structure automatically, disabl
 
 ### For Module Developers
 To keep a document change out of the changelog, pass `niksTinyChangelogs: { skip: true }` in the operation options, e.g. `item.update(changes, { niksTinyChangelogs: { skip: true } })` or `Item.createDocuments(data, { parent, niksTinyChangelogs: { skip: true } })`. This works for creating, updating and deleting items and Active Effects and for updating actors.
+
+Run the tests with `node --test` in the repository folder (Node 22 or newer, nothing to install).
 
 ---
 

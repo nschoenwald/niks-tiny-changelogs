@@ -1,14 +1,29 @@
 import BaseSystemAdapter from "./base.mjs";
-import { t } from "../i18n.mjs";
+import { getWorldBool } from "../settings.mjs";
+import { numberTracker } from "../trackers/values.mjs";
+
+const MADNESS_TRACKERS = [
+  numberTracker({ id: "insanity", path: "system.characteristics.insanity.value", label: { k: "Line.Insanity" }, icon: "brain", up: "loss", down: "gain", kind: "insanity" }),
+  numberTracker({ id: "corruption", path: "system.characteristics.corruption.value", label: { k: "Line.Corruption" }, icon: "skull", up: "loss", down: "gain", kind: "corruption" })
+];
+
+const FORTUNE_TRACKER = numberTracker({
+  id: "fortune", path: "system.characteristics.fortune", label: { k: "Line.Fortune" }, icon: "clover", down: "spend", kind: "fortune"
+});
 
 export default class DemonlordAdapter extends BaseSystemAdapter {
+  registerSettings() {
+    this.registerToggle("trackDemonlordInsanity", true);
+    this.registerToggle("trackDemonlordFortune", true);
+  }
+
   // Vehicles have nothing tracked but their health
   isTrackedActor(actor) {
     return actor?.type !== "vehicle";
   }
 
   isNpc(actor) {
-    return actor?.type === "creature";
+    return actor?.type !== "character";
   }
 
   getHealthPaths(actor) {
@@ -16,7 +31,7 @@ export default class DemonlordAdapter extends BaseSystemAdapter {
       hpPath: "system.characteristics.health.value",
       tempPath: null,
       tempMaxPath: "system.characteristics.health.max",
-      tempMaxLabel: t("Line.MaxHealth"),
+      tempMaxLabel: { k: "Line.MaxHealth" },
       damageSystem: true
     };
   }
@@ -31,12 +46,8 @@ export default class DemonlordAdapter extends BaseSystemAdapter {
     return ["gc", "ss", "cp", "bits"];
   }
 
-  getCurrencyUpdatePaths(manualBase) {
-    return [...super.getCurrencyUpdatePaths(manualBase), "system.wealth"];
-  }
-
   getCoinLabel(key) {
-    return key === "cp" ? t("Coin.CopperPennies") : super.getCoinLabel(key);
+    return key === "cp" ? { k: "Coin.CopperPennies" } : super.getCoinLabel(key);
   }
 
   // Talent uses and spell castings count spent uses; equipped items are "worn"
@@ -48,5 +59,12 @@ export default class DemonlordAdapter extends BaseSystemAdapter {
       usesSpent: `${uses}.value`,
       equipped: "system.wear"
     };
+  }
+
+  getActorTrackers(actor) {
+    const trackers = [];
+    if (getWorldBool("trackDemonlordInsanity")) trackers.push(...MADNESS_TRACKERS);
+    if (actor.type === "character" && getWorldBool("trackDemonlordFortune")) trackers.push(FORTUNE_TRACKER);
+    return trackers;
   }
 }

@@ -13,8 +13,7 @@
         "Accent": "Carte système"
       },
       "simpleOutput": {
-        "Name": "Affichage simplifié",
-        "Hint": "Si activé, les messages n'affichent que la modification (par ex. « +5 ») au lieu de l'ancienne et de la nouvelle valeur (par ex. « 10 → 15 »). S'applique aux messages publiés après le changement."
+        "Name": "Affichage simplifié"
       },
       "messageVisibility": {
         "Name": "Visibilité des messages",
@@ -26,7 +25,6 @@
       },
       "npcAudience": {
         "Name": "Audience des messages des PNJ",
-        "Hint": "Détermine qui voit les messages du journal pour les acteurs PNJ. « MJ uniquement » chuchote uniquement aux MJ. « MJ + propriétaires » chuchote aux MJ et au(x) joueur(s) propriétaire(s) (par défaut). « Tout le monde » publie un message public visible par tous. Ne s'applique que si la visibilité est « MJ + propriétaires » ou « Tout le monde ».",
         "GM": "MJ uniquement",
         "GMOwners": "MJ + propriétaires (par défaut)",
         "Everyone": "Tout le monde"
@@ -52,8 +50,7 @@
         "Hint": "Si activé, le module journalise quand des objets sont équipés ou déséquipés sur un acteur."
       },
       "trackActiveEffects": {
-        "Name": "Suivre les effets actifs",
-        "Hint": "Si activé, le module journalise quand des effets actifs sont ajoutés, retirés, activés ou désactivés sur un acteur."
+        "Name": "Suivre les effets actifs"
       },
       "nameBlacklist": {
         "Name": "Noms ignorés / liste noire",

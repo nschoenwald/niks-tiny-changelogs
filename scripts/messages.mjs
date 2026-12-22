@@ -1,57 +1,18 @@
-// Changelog chat messages: audience, batching, merging and rendering.
+// Changelog chat messages: audience, batching, merging and creation. See entries.mjs for their content.
 
-import { MOD_ID, MESSAGE_FLUSH_MS } from "./constants.mjs";
+import { MOD_ID, FLUSH_MAX_MS, FLUSH_MS, MERGE_ACTORS_MIN, QUERY_TIMEOUT_MS } from "./constants.mjs";
 import { adapter } from "./systems/index.mjs";
-import { getSetting, getWorldBool } from "./settings.mjs";
-import { escapeHTML, formatLine, getActorLink } from "./utils.mjs";
-import { t } from "./i18n.mjs";
-
-/**
- * What a changelog line means; it decides the colour. "custom" lines carry their own colour.
- * @typedef {"gain"|"loss"|"spend"|"currency"|"neutral"|"custom"} Tone
- */
-const TONES = new Set(["gain", "loss", "spend", "currency", "neutral", "custom"]);
-
-// Messages from before 14.17.0 stored a CSS class per kind of change instead of a tone
-const LEGACY_TONES = {
-  "tiny-monitor-gain": "gain", "tiny-monitor-loss": "loss",
-  "tiny-monitor-temp": "neutral", "tiny-monitor-tempmax": "neutral",
-  "tiny-monitor-currency-gain": "currency", "tiny-monitor-currency-loss": "currency",
-  "tiny-monitor-spellslot-expend": "spend", "tiny-monitor-spellslot-regain": "gain",
-  "tiny-monitor-spellprep": "neutral", "tiny-monitor-inspiration": "gain",
-  "tiny-monitor-hitdice-expend": "spend", "tiny-monitor-hitdice-regain": "gain",
-  "tiny-monitor-item-inc": "gain", "tiny-monitor-item-dec": "loss", "tiny-monitor-item": "neutral",
-  "tiny-monitor-equip": "neutral", "tiny-monitor-unequip": "neutral",
-  "tiny-monitor-effect-add": "gain", "tiny-monitor-effect-remove": "loss",
-  "tiny-monitor-effect-enable": "gain", "tiny-monitor-effect-disable": "loss",
-  "tiny-monitor-xp-gain": "gain", "tiny-monitor-xp-loss": "loss",
-  "tiny-monitor-ability-gain": "gain", "tiny-monitor-ability-loss": "loss",
-  "tiny-monitor-omens-gain": "gain", "tiny-monitor-omens-loss": "spend",
-  "tiny-monitor-custom": "custom"
-};
-
-/**
- * Changes that are merged into one message per actor and audience when they happen together (e.g. swapping spells
- * on a level-up). Entries are added ("+") or removed ("-"). With only one direction the message is one line
- * ("added Alert, Suggestion"); with both, a summary line ("Items +2 −1") and one row per direction.
- */
-const GROUPS = {
-  items: { icon: "backpack", kind: "item", label: "Line.Items", added: "Line.ItemAdded", removed: "Line.ItemDeleted" },
-  spells: {
-    icon: "book-open", kind: "spellprep", label: "Line.Spells", added: "Line.SpellsPrepared", removed: "Line.SpellsUnprepared",
-    // "+ Suggestion" would not say whether it was prepared, so the rows keep the verb
-    neutral: true, rowText: true
-  },
-  effects: { icon: "sparkles", kind: "effect", label: "Line.Effects", added: "Line.EffectGained", removed: "Line.EffectLost" }
-};
+import { getCustomResources, getSetting, getWorldBool } from "./settings.mjs";
+import { cleanEntry, describeEntry, renderEntry } from "./entries.mjs";
+import { actorRef } from "./utils.mjs";
 
 // Players ask the active GM to create their changelog messages (see createMessages)
 const CREATE_QUERY = `${MOD_ID}.createMessages`;
-const ENTRY_WRAPPER = /^<div class="tm-entry">[\s\S]*<\/div>$/;
 
-// Lines and group entries waiting to be created in a single batch
+// Lines and group items waiting to be created in a single batch
 const QUEUE = [];
 let flushTimer = null;
+let queuedSince = 0;
 
 /** User IDs to whisper a changelog message about this actor to. An empty list means a public message. */
 export function buildRecipients(actor) {
@@ -99,104 +60,87 @@ export function buildRecipients(actor) {
   return gmAndOwners();
 }
 
-/**
- * Chat message data for a changelog entry.
- * @param {string} line        The first line, from formatLine
- * @param {Tone} tone
- * @param {string} kind        What changed (stored as a flag, read by other modules)
- * @param {string[]} whisper   Recipients from buildRecipients
- * @param {object} [options]
- * @param {string} [options.color]  Colour of a "custom" line
- * @param {string} [options.rows]   Further rows of a merged message
- */
-function buildMessageData(line, tone, kind, whisper, { color = null, rows = "" } = {}) {
-  const flags = { isMonitorMsg: true, kind, tone };
+/** Chat message data for an entry. */
+function buildMessageData(entry, whisper) {
+  const { tone, kind, color } = describeEntry(entry);
+  const flags = { isMonitorMsg: true, kind, tone, entry };
   if (color) flags.customColor = color;
-  const msgData = {
-    content: `<div class="tm-entry"><div class="tiny-monitor-line">${line}</div>${rows ? `<div class="tm-rows">${rows}</div>` : ""}</div>`,
-    flags: { [MOD_ID]: flags }
+  // The content is for clients without this module, exports and modules reading it; see patchMessageContent
+  const data = { content: renderEntry(entry), flags: { [MOD_ID]: flags } };
+  if (whisper.length) data.whisper = whisper;
+  return data;
+}
+
+/**
+ * Merge HP lines of several actors with the same audience and direction (e.g. a fireball) into one entry, in place
+ * of the first of them.
+ * @param {{entry: import("./entries.mjs").Entry, whisper: string[]}[]} items
+ */
+function mergeActors(items) {
+  if (!getWorldBool("mergeHpChanges", true)) return items;
+  const buckets = new Map();
+  for (const item of items) {
+    const [line] = item.entry.type === "line" ? item.entry.lines : [];
+    if (line?.kind !== "hp") continue;
+    const key = `${line.tone}|${JSON.stringify(line.text)}|${item.whisper.join(",")}`;
+    if (!buckets.has(key)) buckets.set(key, []);
+    buckets.get(key).push(item);
+  }
+  const merged = new Set();
+  for (const bucket of buckets.values()) {
+    if (new Set(bucket.map(i => i.entry.lines[0].actor.u)).size < MERGE_ACTORS_MIN) continue;
+    const [first, ...others] = bucket;
+    first.entry = { type: "actors", lines: bucket.map(i => i.entry.lines[0]) };
+    for (const item of others) merged.add(item);
+  }
+  return items.filter(item => !merged.has(item));
+}
+
+/** Message data for everything queued, with the parts of groups and rests merged per actor and audience. */
+function buildBatch(queue) {
+  const items = [];
+  const open = new Map();
+  /** The entry the queued part belongs to; it takes the place of its first part. */
+  const collect = (part, key, create) => {
+    key = `${key}|${part.actor.u}|${part.whisper.join(",")}`;
+    if (!open.has(key)) {
+      const item = { entry: create(), whisper: part.whisper };
+      open.set(key, item);
+      items.push(item);
+    }
+    return open.get(key).entry;
   };
-  if (whisper.length > 0) msgData.whisper = whisper;
-  return msgData;
+
+  for (const part of queue) {
+    if (part.group) {
+      const entry = collect(part, part.group, () => ({ type: "group", group: part.group, actor: part.actor, added: [], removed: [] }));
+      entry[part.sign === "+" ? "added" : "removed"].push(part.ref);
+    }
+    else if (part.rest) {
+      collect(part, "rest", () => ({ type: "rest", rest: part.rest, actor: part.actor, lines: [] })).lines.push(part.line);
+    }
+    else items.push({ entry: { type: "line", lines: [part.line] }, whisper: part.whisper });
+  }
+
+  // A rest that changed a single thing posts that line
+  for (const item of items) {
+    if (item.entry.type === "rest" && item.entry.lines.length === 1) item.entry = { type: "line", lines: item.entry.lines };
+  }
+  return mergeActors(items).map(({ entry, whisper }) => buildMessageData(entry, whisper));
 }
 
 /**
- * Turn the changes of one rest into one message: a summary line ("Long Rest") and the lines as rows, each keeping
- * its icon, tone and numbers (the actor is only in the summary line, see the CSS). A single change stays a line.
+ * Queue a line or group item. Everything queued in quick succession is created in a single createDocuments call, so
+ * bulk changes (level-ups, rests, area damage, dragging in many items) cost one server round-trip and can be merged.
  */
-function buildRestMessage(group) {
-  const { entries } = group;
-  if (entries.length === 1) {
-    const [entry] = entries;
-    return buildMessageData(entry.line, entry.tone, entry.kind, group.whisper, { color: entry.color });
-  }
-  const rows = entries.map(e => {
-    const color = e.color ? ` style="--tm-tone: ${escapeHTML(e.color)}"` : "";
-    return `<div class="tm-row tm-rest-row" data-tone="${escapeHTML(e.tone)}"${color}><div class="tiny-monitor-line">${e.line}</div></div>`;
-  }).join("");
-  const line = formatLine({ icon: adapter.getRestIcon(group.rest), actor: group.actorLink, text: escapeHTML(adapter.getRestLabel(group.rest)) });
-  return buildMessageData(line, "neutral", "rest", group.whisper, { rows });
-}
-
-/** Turn the merged entries of one group, actor and audience into one message. */
-function buildGroupMessage(group) {
-  if (group.group === "rest") return buildRestMessage(group);
-  const def = GROUPS[group.group];
-  const added = group.entries.filter(e => e.sign === "+").map(e => e.html);
-  const removed = group.entries.filter(e => e.sign !== "+").map(e => e.html);
-  const describe = (key, items) => t(key, { items: items.join(", ") });
-
-  // One direction only: a single line
-  if (!added.length || !removed.length) {
-    const isAdded = added.length > 0;
-    const line = formatLine({ icon: def.icon, actor: group.actorLink, text: describe(isAdded ? def.added : def.removed, isAdded ? added : removed) });
-    const tone = def.neutral ? "neutral" : (isAdded ? "gain" : "loss");
-    return buildMessageData(line, tone, def.kind, group.whisper);
-  }
-
-  // Both: a summary line and a row per direction
-  const delta = `<span class="tm-gain">+${added.length}</span> <span class="tm-loss">−${removed.length}</span>`;
-  const row = (cls, sign, key, items) => `<div class="tm-row tm-${cls}"><span class="tm-sign">${sign}</span>`
-    + `${def.rowText ? describe(key, items) : items.join(", ")}</div>`;
-  const rows = row("gain", "+", def.added, added) + row("loss", "−", def.removed, removed);
-  const line = formatLine({ icon: def.icon, actor: group.actorLink, text: t(def.label), delta });
-  return buildMessageData(line, "neutral", def.kind, group.whisper, { rows });
-}
-
-/** Message data for everything queued, with group entries merged per group, actor and audience. */
-function buildBatch(entries) {
-  const out = [];
-  const groups = new Map();
-  for (const entry of entries) {
-    if (!entry.group) {
-      out.push(buildMessageData(entry.line, entry.tone, entry.kind, entry.whisper, { color: entry.color }));
-      continue;
-    }
-    const key = `${entry.group}|${entry.actorUuid}|${entry.whisper.join(",")}`;
-    let group = groups.get(key);
-    if (!group) {
-      // The merged message takes the place of the group's first entry
-      group = { group: entry.group, rest: entry.rest, actorLink: entry.actorLink, whisper: entry.whisper, entries: [] };
-      groups.set(key, group);
-      out.push(group);
-    }
-    group.entries.push(entry);
-  }
-  return out.map(item => (item.entries ? buildGroupMessage(item) : item));
-}
-
-/**
- * Queue an entry. Entries queued within MESSAGE_FLUSH_MS of the first one are created in a single createDocuments
- * call, so bulk changes (level-ups, rests, dragging in many items) cost one server round-trip, and group entries
- * of the same actor can be merged.
- */
-function queueEntry(entry) {
-  QUEUE.push(entry);
-  flushTimer ??= setTimeout(flushQueue, MESSAGE_FLUSH_MS);
+function queuePart(part) {
+  if (!QUEUE.length) queuedSince = Date.now();
+  QUEUE.push(part);
+  clearTimeout(flushTimer);
+  flushTimer = setTimeout(flushQueue, Math.min(FLUSH_MS, Math.max(queuedSince + FLUSH_MAX_MS - Date.now(), 0)));
 }
 
 async function flushQueue() {
-  flushTimer = null;
   if (!QUEUE.length) return;
   try {
     await createMessages(buildBatch(QUEUE.splice(0, QUEUE.length)));
@@ -218,8 +162,8 @@ function passesLocalHooks(data) {
 /**
  * Create changelog messages. A player's messages are created by the active GM (through a user query), so players
  * don't own them: they can't edit or delete them, and whispers to GMs only never reach the player's client.
- * Without an active GM, without the permission to query users, or when the query fails (e.g. the GM disconnects
- * meanwhile), the player creates them.
+ * Without an active GM, without the permission to query users, or when the query fails (e.g. the GM disconnects or
+ * doesn't answer in time), the player creates them.
  * @param {object[]} batch
  */
 async function createMessages(batch) {
@@ -228,7 +172,8 @@ async function createMessages(batch) {
     const messages = batch.filter(passesLocalHooks);
     if (!messages.length) return;
     try {
-      await gm.query(CREATE_QUERY, { messages });
+      const entries = messages.map(m => m.flags[MOD_ID].entry);
+      await gm.query(CREATE_QUERY, { entries, sentAt: game.time.serverTime }, { timeout: QUERY_TIMEOUT_MS });
       return;
     } catch (err) {
       console.warn(`[${MOD_ID}] The GM could not create changelog messages, creating them here:`, err);
@@ -240,257 +185,72 @@ async function createMessages(batch) {
 }
 
 /**
- * Rebuild a requested changelog message from validated fields only, since the request comes from another client.
- * @param {object} msg   Message data from buildMessageData
- * @param {User} user    The requesting user, as reported by the server
- * @returns {object|null}  Null when the request is not a well-formed changelog message
+ * Message data for an entry a player requested, or null when it is malformed or about an actor the player doesn't
+ * own. Names and recipients are worked out here rather than taken from the request.
  */
-function validateRequest(msg, user) {
-  const flags = msg?.flags?.[MOD_ID];
-  if (typeof msg?.content !== "string" || !ENTRY_WRAPPER.test(msg.content) || flags?.isMonitorMsg !== true) return null;
-  const kind = String(flags.kind ?? "");
-  const tone = String(flags.tone ?? "");
-  if (!/^[\w-]+$/.test(kind) || !TONES.has(tone)) return null;
-
-  const data = {
-    content: foundry.utils.cleanHTML(msg.content),
-    flags: { [MOD_ID]: { isMonitorMsg: true, kind, tone, requestedBy: user.id } }
+function buildRequested(data, user) {
+  const actors = new Map();
+  const resolveActor = ({ u }) => {
+    const actor = fromUuidSync(u, { strict: false });
+    if (!(actor instanceof Actor) || !actor.testUserPermission(user, "OWNER")) return null;
+    actors.set(u, actor);
+    return actorRef(actor);
   };
-  if (typeof flags.customColor === "string" && /^#[0-9a-f]{3,8}$/i.test(flags.customColor)) {
-    data.flags[MOD_ID].customColor = flags.customColor;
+  const isKnownIcon = icon => getCustomResources().some(res => res.icon === icon);
+  try {
+    const entry = cleanEntry(data, resolveActor, isKnownIcon);
+    const audiences = [...actors.values()].map(buildRecipients);
+    if (new Set(audiences.map(ids => ids.join(","))).size !== 1) throw new Error("Its actors have different audiences");
+    const message = buildMessageData(entry, audiences[0]);
+    message.flags[MOD_ID].requestedBy = user.id;
+    return message;
+  } catch (err) {
+    console.warn(`[${MOD_ID}] Ignored a changelog entry sent by ${user.name}:`, err);
+    return null;
   }
-
-  // A whisper whose recipients all vanished must not turn into a public message
-  if (Array.isArray(msg.whisper) && msg.whisper.length) {
-    data.whisper = msg.whisper.filter(id => game.users.has(id));
-    if (!data.whisper.length) return null;
-  }
-  return data;
 }
 
 /** Query handler on the active GM: create the changelog messages a player requested. */
-async function onCreateQuery(queryData, { user }) {
+async function onCreateQuery({ entries, sentAt } = {}, { user }) {
   if (!game.user.isActiveGM) throw new Error("Only the active GM creates changelog messages");
-  const messages = (queryData?.messages ?? []).map(msg => validateRequest(msg, user)).filter(Boolean);
+  // The player has stopped waiting and created them by now
+  if (game.time.serverTime - sentAt > QUERY_TIMEOUT_MS) throw new Error("The request is too old");
+  const messages = (Array.isArray(entries) ? entries : []).map(data => buildRequested(data, user)).filter(Boolean);
   if (messages.length) await ChatMessage.createDocuments(messages);
   return messages.length;
 }
 
 /**
- * Posts changelog lines about one actor. Recipients are worked out once, on the first line.
- * @callback Emit
- * @param {string} line   From formatLine
- * @param {Tone} tone
- * @param {string} kind
- * @param {{color?: string}} [options]
+ * Posts changes of one actor.
+ * @typedef {object} Emitter
+ * @property {(line: Omit<import("./entries.mjs").Line, "actor">) => void} line  Post a line
+ * @property {(group: string, sign: "+"|"-", ref: import("./entries.mjs").Text) => void} group  Post something added or
+ *   removed, merged with others of the same group (see GROUPS)
  */
 
 /**
- * A function that posts changelog lines about one actor; `emit.group(group, sign, html)` adds an entry that is
- * merged with other entries of the same group (see GROUPS).
- * @param {Actor|{uuid: string, link: string}} target  The actor, or its UUID and link once it may be gone
- * @param {string[]} [whisper]  Recipients, when already determined (e.g. before the document was deleted)
+ * Recipients are worked out once, on the first line.
+ * @param {Actor|{actor: {n: string, u: string}, whisper: string[]}} target  The actor, or what snapshotTarget returned
+ *                                                                           for it before a document was deleted
  * @param {object} [options]
- * @param {string} [options.rest]  The rest the changes belong to (adapter.getRest): lines are merged into one
- *                                 summary message per actor
- * @returns {Emit & {group: (group: string, sign: "+"|"-", html: string) => void}}
+ * @param {string|null} [options.rest]  The rest the changes belong to (adapter.getRest): its lines are merged into one
+ *                                      message per actor
+ * @returns {Emitter}
  */
-export function createEmitter(target, whisper = null, { rest = null } = {}) {
-  const recipients = () => (whisper ??= buildRecipients(target));
-  const actor = () => ({
-    actorUuid: target?.uuid ?? null,
-    actorLink: target instanceof Actor ? getActorLink(target) : (target?.link ?? "")
-  });
-  const emit = (line, tone, kind, { color = null } = {}) => queueEntry(rest
-    ? { group: "rest", rest, line, tone, kind, color, ...actor(), whisper: recipients() }
-    : { line, tone, kind, color, whisper: recipients() });
-  emit.group = (group, sign, html) => queueEntry({ group, sign, html, ...actor(), whisper: recipients() });
-  return emit;
-}
-
-// -------------------------------
-// Rendering
-// -------------------------------
-
-function shouldHideMessage(message) {
-  const whisper = message.whisper ?? [];
-
-  if (whisper.length > 0 && !whisper.includes(game.user.id)) {
-    // Non-GMs who are not in the whisper list should never see the message. Only reaches a player who created
-    // it themselves (no GM online, or messages from before 14.16.0).
-    if (!game.user.isGM) return true;
-
-    // GMs shouldn't see it if visibility is strictly "Player only"
-    const visibility = getSetting("messageVisibility", "gm-player") ?? "gm-player";
-    if (visibility === "player") return true;
-  }
-
-  return false;
-}
-
-/**
- * Give a line from before 14.17.0 the current structure, so it lays out like new lines (icon gap).
- * Old lines are either `<i> <span.tm-actor> <span.tm-text>` or, for items and effects, `<i> link text` without spans.
- */
-function upgradeLegacyLine(line) {
-  if (line.querySelector(":scope > .tm-icon")) return;
-  line.classList.remove("tm-multiline");
-  const wrap = (cls, nodes) => {
-    const span = document.createElement("span");
-    span.className = cls;
-    span.append(...nodes);
-    return span;
-  };
-  const icon = line.querySelector(":scope > i");
-  if (icon) icon.replaceWith(wrap("tm-icon", [icon.cloneNode(true)]));
-  if (line.querySelector(":scope > .tm-text")) return;
-
-  // Unstructured line: the first link is the actor, everything after it is the text
-  const nodes = [...line.childNodes].filter(n => !(n instanceof Element && n.classList.contains("tm-icon")));
-  const actorIndex = nodes.findIndex(n => n instanceof Element && n.matches("a.content-link"));
-  const actor = actorIndex >= 0 ? nodes[actorIndex] : null;
-  const rest = actor ? nodes.slice(actorIndex + 1) : nodes;
-  if (actor) line.append(" ", wrap("tm-actor", [actor]));
-  line.append(" ", wrap("tm-text", rest));
-  for (const node of nodes.slice(0, Math.max(actorIndex, 0))) node.remove();
-}
-
-/** A message's time ("08:19"), with the date for messages from an earlier day. */
-function formatTime(timestamp) {
-  const date = new Date(timestamp);
-  const time = date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-  if (date.toDateString() === new Date().toDateString()) return time;
-  return `${date.toLocaleDateString()} ${time}`;
-}
-
-const MESSAGE_STYLES = new Set(["tinted", "solid", "accent"]);
-
-/** The Message Style setting; how changelog lines are coloured. */
-function getMessageStyle() {
-  const style = getSetting("messageStyle", "tinted");
-  return MESSAGE_STYLES.has(style) ? style : "tinted";
-}
-
-function applyMonitorStyling(message, html) {
-  const li = html.closest(".chat-message") ?? html;
-  if (message.getFlag(MOD_ID, "kind") === "chat-delete") {
-    li.classList.add("tm-deleted");
-    return;
-  }
-  if (!message.getFlag(MOD_ID, "isMonitorMsg")) return;
-
-  if (shouldHideMessage(message)) {
-    li.classList.add("tm-hidden");
-    return;
-  }
-
-  li.classList.add("tiny-monitor-msg", `tm-style-${getMessageStyle()}`);
-  const tone = message.getFlag(MOD_ID, "tone");
-  li.dataset.tone = TONES.has(tone) ? tone : (LEGACY_TONES[message.getFlag(MOD_ID, "cls")] ?? "neutral");
-  const customColor = message.getFlag(MOD_ID, "customColor");
-  if (customColor) li.style.setProperty("--tm-tone", customColor);
-  if (getWorldBool("compactMessages", true)) li.classList.add("tm-compact");
-
-  const line = li.querySelector(".tiny-monitor-line");
-  if (line) upgradeLegacyLine(line);
-
-  // Time as a tooltip left of the chat log (see patchTooltipAnchor), so it takes no room in the line. Links without a
-  // direction of their own open their tooltips to the left as well.
-  if (message.timestamp) {
-    li.dataset.tooltipText = formatTime(message.timestamp);
-    li.dataset.tooltipDirection = "LEFT";
-  }
-
-  // Merged messages open on keyboard focus or tap as well as on hover
-  if (li.querySelector(".tm-rows")) li.tabIndex = 0;
-
-  // Actor links would only show their type ("Character Actor") as a tooltip, which dnd5e restyles into unreadable
-  // dark-on-dark text. Without data-tooltip core shows none; the aria-label stays for screen readers. Item links keep
-  // theirs (dnd5e shows an item preview).
-  for (const link of li.querySelectorAll('a.content-link[data-type="Actor"]')) delete link.dataset.tooltip;
-}
-
-/**
- * Apply the Message Style and Compact Messages settings to changelog messages already shown, so changing either
- * setting takes effect at once on every client. Messages rendered later read the settings themselves.
- */
-function restyleShownMessages() {
-  const style = getMessageStyle();
-  const compact = getWorldBool("compactMessages", true);
-  // The main window and detached chat windows
-  for (const li of foundry.applications.detached.querySelectorAll("li.chat-message.tiny-monitor-msg")) {
-    li.classList.remove(...[...li.classList].filter(cls => cls.startsWith("tm-style-")));
-    li.classList.add(`tm-style-${style}`);
-    li.classList.toggle("tm-compact", compact);
-  }
-}
-
-/** Restyle shown messages when a setting that changes their look is saved (world settings: on every client). */
-function onStyleSettingChange(setting) {
-  if ([`${MOD_ID}.messageStyle`, `${MOD_ID}.compactMessages`].includes(setting?.key)) restyleShownMessages();
-}
-
-/**
- * Wrap a core method: through libWrapper when it is active, otherwise directly. The wrappers only adjust arguments or
- * the result for changelog messages and call the original, so other wrappers of the same method keep working.
- * @param {string} path  Dotted path of the method from globalThis
- * @param {(wrapped: Function, ...args) => *} wrapper
- */
-function wrapMethod(path, wrapper) {
-  if (game.modules.get("lib-wrapper")?.active && globalThis.libWrapper) {
-    globalThis.libWrapper.register(MOD_ID, path, wrapper, "WRAPPER");
-    return;
-  }
-  const split = path.lastIndexOf(".");
-  const owner = foundry.utils.getProperty(globalThis, path.slice(0, split));
-  const name = path.slice(split + 1);
-  const original = owner?.[name];
-  if (typeof original !== "function") return;
-  owner[name] = function (...args) {
-    return wrapper.call(this, original.bind(this), ...args);
+export function createEmitter(target, { rest = null } = {}) {
+  let snapshot = target instanceof Actor ? null : target;
+  const base = () => (snapshot ??= snapshotTarget(target));
+  return {
+    line: line => queuePart({ ...base(), rest, line: { actor: base().actor, ...line } }),
+    group: (group, sign, ref) => queuePart({ ...base(), group, sign, ref })
   };
 }
 
-/**
- * Core always scrolls to the bottom for messages authored by the current user, which yanks the chat down
- * when someone scrolled up to click a damage button. For changelog messages, only scroll if already at the bottom.
- */
-function patchChatScroll() {
-  wrapMethod("foundry.applications.sidebar.tabs.ChatLog.prototype.postOne", function (wrapped, message, options = {}) {
-    if (options.scroll === undefined && message?.flags?.[MOD_ID] && !this.isAtBottom) {
-      options = { ...options, scroll: false };
-    }
-    return wrapped(message, options);
-  });
-}
-
-/**
- * Tooltips that open to the left of a link (e.g. dnd5e's item previews) or of a changelog message (its time) cover the
- * chat log. For those, anchor them to the left edge of the sidebar (or chat popout) instead; the vertical position
- * still follows the link or message.
- */
-function patchTooltipAnchor() {
-  wrapMethod("foundry.helpers.interaction.TooltipManager.prototype._setAnchor", function (wrapped, direction) {
-    const container = this.element?.closest?.(".tiny-monitor-msg")?.closest("#sidebar, .chat-popout, #chat-notifications");
-    const result = wrapped(direction);
-    if (!container || direction !== this.constructor.TOOLTIP_DIRECTIONS.LEFT) return result;
-    const pad = this.constructor.TOOLTIP_MARGIN_PX;
-    const link = this.element.getBoundingClientRect();
-    const { innerWidth } = this.tooltip.ownerDocument.defaultView;
-    return this._setStyle({
-      textAlign: "left",
-      right: innerWidth - container.getBoundingClientRect().left + pad,
-      top: link.top + (link.height / 2) - (this.tooltip.offsetHeight / 2)
-    });
-  });
+/** What is needed to post about an actor that may be gone by then. */
+export function snapshotTarget(actor) {
+  return { actor: actorRef(actor), whisper: buildRecipients(actor) };
 }
 
 export function registerMessages() {
   CONFIG.queries[CREATE_QUERY] = onCreateQuery;
-  Hooks.on("renderChatMessageHTML", applyMonitorStyling);
-  // Registered after the settings cache hooks (settings.mjs, at import), so the cache is already cleared here
-  Hooks.on("createSetting", onStyleSettingChange);
-  Hooks.on("updateSetting", onStyleSettingChange);
-  patchChatScroll();
-  patchTooltipAnchor();
 }
